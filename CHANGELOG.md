@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.1.8] - 2026-12-12
+
+- Migrate the desktop UI and updater integration to `mygo v1.0.0-beta.11` with a signal-backed reactive workbench architecture.
+- Add SQL selection execution, statement-at-cursor execution, sequential multi-statement execution with highest-risk write confirmation, and dialect-aware `EXPLAIN`.
+- Allow SQL query tabs to run and cancel independently without blocking other tabs, and isolate workbench domain state.
+- Add live local filtering for loaded SQL result rows, plus Markdown and SQL INSERT exports and an option to export loaded rows directly.
+- Extend mTLS client certificate and custom CA support across PostgreSQL, MySQL, MongoDB, Redis, and etcd; add configurable connect/query timeouts and an optional OS keychain credential backend with automatic local fallback and migration.
+- Improve AI assistant HTTP error diagnostics (with API key redaction), localize AI prompts and remaining UI strings, and add AST-based localization coverage tests.
+
 ## [0.1.7] - 2026-11-24
 
 - Add saved SQL queries for SQLite, per-workspace SQL drafts, and user / role management for MySQL and PostgreSQL.
