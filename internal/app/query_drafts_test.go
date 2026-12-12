@@ -183,8 +183,9 @@ func TestInterfaceFontAppliesToThemeAndEditor(t *testing.T) {
 	app.interfaceSettings = preferences.InterfaceSettings{FontFamily: "Example Sans", FontSize: 18, EditorFont: "Example Mono", EditorFontSize: 16}
 	var family string
 	var size float32
-	ui.NewTester(func(c *ui.Context) {
-		app.applyInterfaceTheme(c)
+	ui.NewTester(func() {
+		c := ui.Current()
+		app.applyInterfaceTheme()
 		family, size = c.Theme().Font, c.Theme().FontSize
 	}, 520, 620)
 	app.applyEditorFont(app.activeQuery.query)

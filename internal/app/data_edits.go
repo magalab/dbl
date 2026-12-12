@@ -25,7 +25,7 @@ func (app *workbench) loadDataWorkspaceColumns(workspace *queryWorkspace) {
 		ctx, cancel := app.withTaskTimeout(8 * time.Second)
 		defer cancel()
 		columns, err := store.Columns(ctx, object.Schema, object.Name)
-		app.window.Update(func() {
+		app.updateUI(func() {
 			if workspace.dataColumnsFor != connectionID {
 				return
 			}

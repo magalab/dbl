@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/magalab/dbl/internal/credentials"
 	"github.com/magalab/dbl/internal/preferences"
@@ -76,10 +77,10 @@ func aiProviderDisplayNames(providers []preferences.AIProvider) []string {
 	return result
 }
 
-func (app *workbench) aiProviderPicker(c *ui.Context, settings bool) {
+func (app *workbench) aiProviderPicker(settings bool) {
 	if !settings {
 		if len(app.aiProviders) == 0 {
-			ui.Text(c, app.localized("添加 provider 后开始对话")).TextColor(c.Theme().TextMuted)
+			ui.Text(app.localized("添加 provider 后开始对话")).Style(s.TextColor(s.Palette.TextMuted))
 		} else {
 			options := aiProviderDisplayNames(app.aiProviders)
 			selected := ""
@@ -89,103 +90,119 @@ func (app *workbench) aiProviderPicker(c *ui.Context, settings bool) {
 				}
 			}
 			previous := selected
-			picker := ui.Select(c, &selected, options).Label(app.localized("AI provider")).Grow(1).MinWidth(120)
+			selectedSig := ui.NewSignal(selected)
+			picker := ui.Select(selectedSig, options).Label(app.localized("AI provider")).Style(s.Grow(1), s.MinWidth(120))
 			picker.Disabled(app.aiRunning || app.busy || app.exporting || app.dialogOpen || app.aiSettingsDirty())
-			if selected != previous {
-				for i, option := range options {
-					if option == selected {
-						p := app.aiProviders[i]
-						if app.persistAIProviders(app.aiProviders, p.ID) {
-							app.loadAIProvider(p)
+			picker.OnChange(func() {
+				chosen := selectedSig.Peek()
+				if chosen != previous {
+					for i, option := range options {
+						if option == chosen {
+							p := app.aiProviders[i]
+							if app.persistAIProviders(app.aiProviders, p.ID) {
+								app.loadAIProvider(p)
+								app.refreshUI()
+							}
+							break
 						}
-						break
 					}
 				}
-			}
+			})
 		}
 		if len(app.aiProviders) > 0 && !app.aiSettings.Enabled {
-			ui.Text(c, app.localized("AI 助手未启用")).TextColor(c.Theme().TextMuted)
+			ui.Text(app.localized("AI 助手未启用")).Style(s.TextColor(s.Palette.TextMuted))
 		}
 		if app.aiSettingsDirty() {
-			ui.Text(c, app.localized("请先保存或取消 provider 修改")).TextColor(c.Theme().TextMuted)
+			ui.Text(app.localized("请先保存或取消 provider 修改")).Style(s.TextColor(s.Palette.TextMuted))
 		}
 		return
 	}
 
-	ui.Column(c).FillWidth().Gap(5).Children(func() {
-		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(6).Children(func() {
-			ui.Text(c, app.localized("AI provider")).Role(ui.RoleHeading).Level(3).Grow(1)
-			add := iconButton(c, app.localized("添加 provider"), actionIcons["add"]).Size(30, 30).Padding(4)
+	ui.Column().Style(s.Width(s.Fill), s.Gap(5)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6)).Children(func() {
+			ui.Text(app.localized("AI provider")).Role(ui.RoleHeading).Level(3).Style(s.Grow(1))
+			add := iconButton(app.localized("添加 provider"), actionIcons["add"]).Style(s.Width(30), s.Height(30), s.Padding(4))
 			add.Disabled(app.aiRunning || app.busy || app.exporting || app.dialogOpen || app.aiSettingsDirty() || app.aiProviderNew)
-			if add.Clicked() {
+			add.OnClick(func() {
+				defer app.refreshUI()
 				app.beginAIProviderAdd()
-			}
+			})
 			if app.aiSettingsDirty() {
-				cancel := iconButton(c, app.localized("取消修改"), actionIcons["close"]).Size(30, 30).Padding(4)
+				cancel := iconButton(app.localized("取消修改"), actionIcons["close"]).Style(s.Width(30), s.Height(30), s.Padding(4))
 				cancel.Disabled(app.aiRunning || app.busy || app.exporting || app.dialogOpen)
-				if cancel.Clicked() {
+				cancel.OnClick(func() {
+					defer app.refreshUI()
 					app.cancelAIProviderEdit()
-				}
+				})
 			}
 		})
 		for _, provider := range app.aiProviders {
 			provider := provider
 			isDefault := provider.ID == app.aiDefaultProviderID
 			isEditing := provider.ID == app.aiProviderID
-			ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Gap(6), s.Align(s.Center)).Children(func() {
 				if isEditing && app.aiProviderNameEditing {
-					name := ui.TextInput(c, &app.aiProviderName).Placeholder(app.localized("provider 名称，例如 DeepSeek"))
-					name.Grow(1).MinWidth(0).Disabled(app.aiRunning || app.busy || app.exporting || app.dialogOpen)
+					name := app.textInput(&app.aiProviderName).Placeholder(app.localized("provider 名称，例如 DeepSeek"))
+					name.Style(s.Grow(1), s.MinWidth(0)).Disabled(app.aiRunning || app.busy || app.exporting || app.dialogOpen)
 				} else {
-					selectProvider := ui.Button(c, "").Grow(1).MinWidth(0).Selected(isEditing).Tooltip(app.localized("双击重命名 provider"))
+					selectProvider := ui.Button("").Style(s.Grow(1), s.MinWidth(0)).Selected(isEditing).Tooltip(app.localized("双击重命名 provider"))
 					selectProvider.Children(func() {
-						ui.Row(c).FillWidth().Padding(5, 10).Children(func() { ui.Text(c, provider.Name).Grow(1) })
+						ui.Row().Style(s.Width(s.Fill), s.Padding(5, 10)).Children(func() { ui.Text(provider.Name).Style(s.Grow(1)) })
 					})
 					selectProvider.Disabled(app.aiRunning || app.busy || app.exporting || app.dialogOpen || app.aiSettingsDirty())
-					if selectProvider.DoubleClicked() {
+					selectProvider.OnPointer(func(ev ui.PointerEvent) {
+						if ev.Kind == ui.PointerPress && ev.Clicks >= 2 {
+							if !isEditing {
+								app.loadAIProvider(provider)
+							}
+							app.aiProviderNameEditing = true
+							app.invalidateSettingsWindow()
+						}
+					})
+					selectProvider.OnClick(func() {
 						if !isEditing {
 							app.loadAIProvider(provider)
+							app.refreshUI()
 						}
-						app.aiProviderNameEditing = true
-						app.invalidateSettingsWindow()
-					} else if selectProvider.Clicked() && !isEditing {
-						app.loadAIProvider(provider)
-					}
+					})
 				}
 
 				defaultLabel := "设为默认"
 				if isDefault {
 					defaultLabel = "默认"
 				}
-				setDefault := ui.Button(c, app.localized(defaultLabel)).Padding(5, 8)
+				setDefault := ui.Button(app.localized(defaultLabel)).Style(s.Padding(5, 8))
 				setDefault.Disabled(isDefault || app.aiRunning || app.busy || app.exporting || app.dialogOpen || app.aiSettingsDirty())
-				if setDefault.Clicked() {
+				setDefault.OnClick(func() {
+					defer app.refreshUI()
 					app.setDefaultAIProvider(provider)
-				}
-				remove := iconButton(c, app.localized("删除 provider")+": "+provider.Name, actionIcons["trash"]).Size(30, 30).Padding(4)
+				})
+				remove := iconButton(app.localized("删除 provider")+": "+provider.Name, actionIcons["trash"]).Style(s.Width(30), s.Height(30), s.Padding(4))
 				remove.Disabled(app.aiRunning || app.busy || app.exporting || app.dialogOpen || app.aiSettingsDirty())
-				if remove.Clicked() {
+				remove.OnClick(func() {
+					defer app.refreshUI()
 					app.deleteAIProvider(provider.ID)
-				}
+				})
 			})
 		}
 
 		if app.aiProviderNew {
-			ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
-				name := ui.TextInput(c, &app.aiProviderName).Placeholder(app.localized("provider 名称，例如 DeepSeek"))
-				name.Grow(1).MinWidth(0).Disabled(app.aiRunning || app.busy || app.exporting || app.dialogOpen)
-				cancel := iconButton(c, app.localized("取消新增 provider"), actionIcons["close"]).Size(30, 30).Padding(4)
+			ui.Row().Style(s.Width(s.Fill), s.Gap(6), s.Align(s.Center)).Children(func() {
+				name := app.textInput(&app.aiProviderName).Placeholder(app.localized("provider 名称，例如 DeepSeek"))
+				name.Style(s.Grow(1), s.MinWidth(0)).Disabled(app.aiRunning || app.busy || app.exporting || app.dialogOpen)
+				cancel := iconButton(app.localized("取消新增 provider"), actionIcons["close"]).Style(s.Width(30), s.Height(30), s.Padding(4))
 				cancel.Disabled(app.aiRunning || app.busy || app.exporting || app.dialogOpen)
-				if cancel.Clicked() {
+				cancel.OnClick(func() {
+					defer app.refreshUI()
 					app.cancelAIProviderEdit()
-				}
+				})
 			})
 		}
 		if len(app.aiProviders) == 0 && !app.aiProviderNew {
-			ui.Text(c, app.localized("尚无 provider，请添加一个。 ")).TextColor(c.Theme().TextMuted)
+			ui.Text(app.localized("尚无 provider，请添加一个。 ")).Style(s.TextColor(s.Palette.TextMuted))
 		}
 		if app.aiSettingsDirty() && !app.aiProviderNew {
-			ui.Text(c, app.localized("请先保存或取消 provider 修改")).TextColor(c.Theme().TextMuted)
+			ui.Text(app.localized("请先保存或取消 provider 修改")).Style(s.TextColor(s.Palette.TextMuted))
 		}
 	})
 }

@@ -194,6 +194,7 @@ func TestEtcdProfileShowsTLSAndCredentialControls(t *testing.T) {
 		TLSKeyRef:  "v1:abcdef0123456789abcdef0123456789",
 	}}
 
+	app.refreshUI()
 	tester.Frame()
 	for _, label := range []string{
 		"主机", "TLS 模式", "自定义 CA（可选，PEM 文件路径）", "本机凭据库已有客户端证书", "本机凭据库已有客户端私钥",
@@ -881,6 +882,7 @@ func TestRemoteConnectionProfileControlsAreAccessibleAndHideCredentialReferences
 	}
 
 	app.profileDriver = preferences.DriverSQLite
+	app.refreshUI()
 	tester.Frame()
 	if _, found := tester.Find("主机"); found {
 		t.Fatal("remote host input remained visible for a SQLite profile")
@@ -917,6 +919,7 @@ func TestAIAssistantUsesRightDockOnWideScreens(t *testing.T) {
 		t.Fatal("AI assistant dock should be closed by default")
 	}
 	app.showAI = true
+	app.refreshUI()
 	tester.Frame()
 	if !tester.HasText("任务与上下文") {
 		t.Fatal("wide workspace did not show the AI assistant dock")
@@ -1389,6 +1392,7 @@ func TestWorkbenchAnnouncesStatusChangesOnce(t *testing.T) {
 	app := newTestWorkbench()
 	tester := ui.NewTester(app.view, 1200, 800)
 	app.status = "查询完成 · 1 行"
+	app.refreshUI()
 	tester.Frame()
 
 	announcements := tester.Announcements()
@@ -1408,7 +1412,7 @@ func TestAIAssistantUsesFullPageAtNarrowWindowWidths(t *testing.T) {
 	if _, found := tester.Find("任务与上下文"); !found {
 		t.Fatal("AI assistant is missing at a wide window size")
 	}
-	tester.SetSize(900, 700)
+	tester.Resize(900, 700)
 	tester.Frame()
 	if _, found := tester.Find("任务与上下文"); !found {
 		t.Fatal("AI assistant disappeared below the narrow-window breakpoint")
@@ -1416,7 +1420,7 @@ func TestAIAssistantUsesFullPageAtNarrowWindowWidths(t *testing.T) {
 	if _, found := tester.Find("SQL 查询编辑器"); found {
 		t.Fatal("narrow window did not switch the AI assistant to full-page layout")
 	}
-	tester.SetSize(1440, 900)
+	tester.Resize(1440, 900)
 	tester.Frame()
 	if _, found := tester.Find("SQL 查询编辑器"); !found {
 		t.Fatal("wide window did not restore the main SQL workspace")
@@ -1483,7 +1487,7 @@ func TestRedisInstanceMetricsUseServerStatsWithoutScanning(t *testing.T) {
 	if !found {
 		t.Fatal("missing metric table header")
 	}
-	tt.Scroll(650, header.Y+header.H+35, 0, 1100)
+	tt.Scroll(ui.Point{X: 650, Y: header.Y + header.H + 35}, 0, 1100)
 	after, ok := tt.Find("搜索 Redis 指标")
 	if !ok || after.Y != before.Y || !tt.HasText("server_metric_31") {
 		t.Fatal("scrolling the metric list did not reach the last row with the search field fixed")
@@ -1520,8 +1524,8 @@ func TestEtcdConnectionRevealsSidebarNavigation(t *testing.T) {
 	if !overview.HasText("Config") || overview.HasText("集群概览") {
 		t.Fatal("etcd overview did not render independently of the monitor")
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Tree(c, func() { app.connectionTree(c) })
+	tt := ui.NewTester(func() {
+		ui.Column().Children(func() { app.connectionTree() })
 	}, 320, 360)
 	for _, name := range []string{"键", "用户与角色", "服务仪表盘"} {
 		if !tt.HasText(name) {

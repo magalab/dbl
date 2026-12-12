@@ -5,76 +5,80 @@ import (
 	"strconv"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/magalab/dbl/internal/connection"
 )
 
-func (app *workbench) redisKeyDetailPane(c *ui.Context) {
-	ui.Column(c).Fill().MinWidth(0).Children(func() {
+func (app *workbench) redisKeyDetailPane() {
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0)).Children(func() {
 		if app.redisSelectedKey == "" {
-			ui.Column(c).Fill().Justify(ui.Center).AlignItems(ui.Center).Padding(20).Children(func() {
-				ui.Text(c, app.localized("选择一个键查看类型、TTL 和分页值内容。")).TextColor(c.Theme().TextMuted)
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Justify(s.Center), s.Align(s.Center), s.Padding(20)).Children(func() {
+				ui.Text(app.localized("选择一个键查看类型、TTL 和分页值内容。")).Style(s.TextColor(s.Palette.TextMuted))
 			})
 			return
 		}
-		ui.Row(c).Padding(7, 10).Gap(6).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, app.redisSelectedKey).Bold().Role(ui.RoleHeading).Level(2).SingleLine().Grow(1)
-			refresh := iconButton(c, app.localized("刷新键详情"), actionIcons["refresh"]).Width(32).Height(30).Padding(4)
+		ui.Row().Style(s.Padding(7, 10), s.Gap(6), s.Align(s.Center)).Children(func() {
+			ui.Text(app.redisSelectedKey).Style(s.FontWeight(s.Bold), s.SingleLine(true), s.Grow(1)).Role(ui.RoleHeading).Level(2)
+			refresh := iconButton(app.localized("刷新键详情"), actionIcons["refresh"]).Style(s.Width(32), s.Height(30), s.Padding(4))
 			refresh.Disabled(app.busy || app.dialogOpen)
-			if refresh.Clicked() {
+			refresh.OnClick(func() {
+				defer app.refreshUI()
 				app.inspectRedisKey(app.redisSelectedKey)
-			}
-			remove := iconButton(c, app.localized("删除此键…"), actionIcons["trash"]).Width(32).Height(30).Padding(4)
+			})
+			remove := iconButton(app.localized("删除此键…"), actionIcons["trash"]).Style(s.Width(32), s.Height(30), s.Padding(4))
 			remove.Disabled(app.busy || app.dialogOpen || app.openedReadOnly)
-			if remove.Clicked() {
+			remove.OnClick(func() {
+				defer app.refreshUI()
 				app.confirmDeleteRedisKey()
-			}
+			})
 		})
-		ui.Row(c).Padding(0, 10, 7, 10).Gap(8).Children(func() {
+		ui.Row().Style(s.Padding(0, 10, 7, 10), s.Gap(8)).Children(func() {
 			kind := app.redisInfo.Type
 			if kind == "" {
 				kind = app.localized("读取中")
 			}
-			ui.Text(c, strings.ToUpper(kind)).TextColor(redisTypeColor(c, kind))
+			ui.Text(strings.ToUpper(kind)).Style(s.TextColor(redisTypeColor(kind)))
 			if app.redisInfo.Type != "" {
-				ui.Text(c, app.localized("大小")+" "+app.localized(redisMemoryLabel(app.redisInfo.Length))).TextColor(c.Theme().TextMuted)
+				ui.Text(app.localized("大小") + " " + app.localized(redisMemoryLabel(app.redisInfo.Length))).Style(s.TextColor(s.Palette.TextMuted))
 			}
 			ttl, expiringSoon, expired := app.redisKeyTTLPresentation(app.redisSelectedKey, app.redisInfo.TTL)
 			if app.redisInfo.Type != "" {
-				color := c.Theme().TextMuted
+				color := s.Palette.TextMuted
 				if expiringSoon || expired {
-					color = c.Theme().Danger
+					color = s.Palette.Danger
 				}
-				ui.Text(c, ttl).TextColor(color)
+				ui.Text(ttl).Style(s.TextColor(color))
 			}
 		})
 		if app.redisInfo.Type == "string" || app.redisInfo.Type == "json" {
-			app.redisStringValuePane(c)
+			app.redisStringValuePane()
 			return
 		}
-		app.redisStructuredValuePane(c)
+		app.redisStructuredValuePane()
 	})
 }
 
-func (app *workbench) redisStringValuePane(c *ui.Context) {
-	ui.Column(c).Fill().Padding(0, 10, 10, 10).Gap(6).Children(func() {
-		value := ui.TextArea(c, &app.redisValueDraft).Lines(2, 5).FillWidth().Placeholder(app.localized("值")).Label(app.localized("值"))
+func (app *workbench) redisStringValuePane() {
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(0, 10, 10, 10), s.Gap(6)).Children(func() {
+		value := app.textArea(&app.redisValueDraft).Lines(2, 5).Placeholder(app.localized("值")).Style(s.Width(s.Fill)).Label(app.localized("值"))
 		value.Disabled(app.busy || app.dialogOpen || app.openedReadOnly)
 		if app.redisPage.StringValueTruncated {
-			ui.Text(c, app.localized("值超过 1 MiB，已截断显示。")).TextColor(c.Theme().Warning)
+			ui.Text(app.localized("值超过 1 MiB，已截断显示。")).Style(s.TextColor(s.Palette.Warning))
 		}
-		ui.Row(c).Children(func() {
-			ui.Spacer(c).Grow(1)
-			save := iconPrimaryButton(c, app.localized("保存值…"), actionIcons["save"]).Width(34).Height(32).Padding(4)
+		ui.Row().Children(func() {
+			ui.Spacer().Style(s.Grow(1))
+			save := iconPrimaryButton(app.localized("保存值…"), actionIcons["save"]).Style(s.Width(34), s.Height(32), s.Padding(4))
 			save.Disabled(app.busy || app.dialogOpen || app.openedReadOnly || app.redisInfo.Type == "")
-			if save.Clicked() {
+			save.OnClick(func() {
+				defer app.refreshUI()
 				app.writeRedisKey()
-			}
+			})
 		})
 	})
 }
 
-func (app *workbench) redisStructuredValuePane(c *ui.Context) {
+func (app *workbench) redisStructuredValuePane() {
 	entries := make([]connection.KeyValueEntry, 0, len(app.redisPage.Entries))
 	filter := strings.ToLower(strings.TrimSpace(app.redisEntryFilter))
 	for _, entry := range app.redisPage.Entries {
@@ -83,115 +87,129 @@ func (app *workbench) redisStructuredValuePane(c *ui.Context) {
 			entries = append(entries, entry)
 		}
 	}
-	ui.Row(c).Padding(4, 10, 7, 10).Gap(6).Children(func() {
-		search := ui.TextInput(c, &app.redisEntryFilter).Height(32).Padding(4, 8).Placeholder(app.localized("搜索字段或值")).Label(app.localized("搜索字段或值")).Grow(1)
+	ui.Row().Style(s.Padding(4, 10, 7, 10), s.Gap(6)).Children(func() {
+		search := app.textInput(&app.redisEntryFilter).Placeholder(app.localized("搜索字段或值")).Style(s.Height(32), s.Padding(4, 8), s.Grow(1)).Label(app.localized("搜索字段或值"))
 		search.Disabled(app.busy || app.dialogOpen)
-		ui.Text(c, fmt.Sprintf(app.localized("已加载 %d 项"), len(entries))).TextColor(c.Theme().TextMuted).SingleLine()
-		add := iconButton(c, app.localized("添加条目"), actionIcons["add"]).Width(32).Height(30).Padding(4)
+		search.OnChange(func() { app.refreshUI() })
+		ui.Textf(app.localized("已加载 %d 项"), len(entries)).Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+		add := iconButton(app.localized("添加条目"), actionIcons["add"]).Style(s.Width(32), s.Height(30), s.Padding(4))
 		add.Disabled(app.busy || app.dialogOpen || app.openedReadOnly || app.redisInfo.Type == "")
-		if add.Clicked() {
+		add.OnClick(func() {
+			defer app.refreshUI()
 			app.redisEntryEditorOpen = true
 			app.redisEntryField = ""
 			app.redisValueDraft = ""
 			app.redisEntryScore = "0"
-		}
+		})
 	})
 	if app.redisEntryEditorOpen {
-		app.redisEntryComposer(c)
+		app.redisEntryComposer()
 	}
 	if len(entries) == 0 {
 		message := "此页没有元素。可能需要继续分页或键已被并发修改。"
 		if filter != "" {
 			message = "没有匹配的条目。"
 		}
-		ui.Text(c, app.localized(message)).TextColor(c.Theme().TextMuted).Padding(12, 14)
+		ui.Text(app.localized(message)).Style(s.TextColor(s.Palette.TextMuted), s.Padding(12, 14))
+	}
+	type indexedEntry struct {
+		index int
+		entry connection.KeyValueEntry
+	}
+	tableItems := make([]indexedEntry, len(entries))
+	for i, e := range entries {
+		tableItems[i] = indexedEntry{index: i, entry: e}
 	}
 	columns := redisEntryColumns(app, app.redisInfo.Type)
-	ui.Table(c, &app.redisEntryList, columns, len(entries), func(row, col int) {
-		entry := entries[row]
+	ui.Table(tableItems, func(it indexedEntry) int { return it.index }, columns, func(it indexedEntry, col int) {
+		row, entry := it.index, it.entry
 		switch app.redisInfo.Type {
 		case "hash":
 			switch col {
 			case 0:
-				ui.Text(c, entry.Field).SingleLine()
+				ui.Text(entry.Field).Style(s.SingleLine(true))
 			case 1:
-				ui.Text(c, entry.Value).SingleLine()
+				ui.Text(entry.Value).Style(s.SingleLine(true))
 			case 2:
 				ttl, expiringSoon, expired := app.redisKeyTTLPresentation(app.redisSelectedKey, app.redisInfo.TTL)
-				color := c.Theme().TextMuted
+				color := s.Palette.TextMuted
 				if expiringSoon || expired {
-					color = c.Theme().Danger
+					color = s.Palette.Danger
 				}
-				ui.Text(c, ttl).TextColor(color).SingleLine()
+				ui.Text(ttl).Style(s.TextColor(color), s.SingleLine(true))
 			case 3:
-				edit := iconButton(c, app.localized("编辑条目"), actionIcons["edit"]).Width(32).Height(28).Padding(4)
+				edit := iconButton(app.localized("编辑条目"), actionIcons["edit"]).Style(s.Width(32), s.Height(28), s.Padding(4))
 				edit.Disabled(app.busy || app.dialogOpen || app.openedReadOnly)
-				if edit.Clicked() {
+				edit.OnClick(func() {
+					defer app.refreshUI()
 					app.redisEntryEditorOpen = true
 					app.redisEntryField = entry.Field
 					app.redisValueDraft = entry.Value
-				}
+				})
 			}
 		case "list":
 			if col == 0 {
-				ui.Text(c, strconv.Itoa(row+1)).TextColor(c.Theme().TextMuted)
+				ui.Text(strconv.Itoa(row + 1)).Style(s.TextColor(s.Palette.TextMuted))
 			} else {
-				ui.Text(c, entry.Value).SingleLine()
+				ui.Text(entry.Value).Style(s.SingleLine(true))
 			}
 		case "set":
-			ui.Text(c, entry.Value).SingleLine()
+			ui.Text(entry.Value).Style(s.SingleLine(true))
 		case "zset":
 			if col == 0 {
-				ui.Text(c, entry.Value).SingleLine()
+				ui.Text(entry.Value).Style(s.SingleLine(true))
 			} else {
-				ui.Text(c, fmt.Sprintf("%g", entry.Score)).SingleLine()
+				ui.Textf("%g", entry.Score).Style(s.SingleLine(true))
 			}
 		case "stream":
 			if col == 0 {
-				ui.Text(c, entry.Field).SingleLine()
+				ui.Text(entry.Field).Style(s.SingleLine(true))
 			} else {
-				ui.Text(c, entry.Value).SingleLine()
+				ui.Text(entry.Value).Style(s.SingleLine(true))
 			}
 		default:
-			ui.Text(c, entry.Value).SingleLine()
+			ui.Text(entry.Value).Style(s.SingleLine(true))
 		}
-	}).Grow(1)
+	}).Style(s.Grow(1))
 	if app.redisValueCursor != "" {
-		more := ui.Button(c, app.localized("加载更多值")).Padding(8, 14)
+		more := ui.Button(app.localized("加载更多值")).Style(s.Padding(8, 14))
 		more.Disabled(app.busy || app.dialogOpen)
-		if more.Clicked() {
+		more.OnClick(func() {
+			defer app.refreshUI()
 			app.readMoreRedisValue()
-		}
+		})
 	}
 }
 
-func (app *workbench) redisEntryComposer(c *ui.Context) {
-	ui.Row(c).Padding(0, 14, 8, 14).Gap(6).Children(func() {
+func (app *workbench) redisEntryComposer() {
+	ui.Row().Style(s.Padding(0, 14, 8, 14), s.Gap(6)).Children(func() {
 		switch app.redisInfo.Type {
 		case "hash":
-			field := ui.TextInput(c, &app.redisEntryField).Height(34).Placeholder(app.localized("字段名")).Label(app.localized("字段名")).Grow(1)
+			field := app.textInput(&app.redisEntryField).Placeholder(app.localized("字段名")).Style(s.Height(34), s.Grow(1)).Label(app.localized("字段名"))
 			field.Disabled(app.busy || app.dialogOpen || app.openedReadOnly)
 		case "zset":
-			score := ui.TextInput(c, &app.redisEntryScore).Height(34).Width(110).Placeholder(app.localized("分数")).Label(app.localized("分数"))
+			score := app.textInput(&app.redisEntryScore).Placeholder(app.localized("分数")).Style(s.Height(34), s.Width(110)).Label(app.localized("分数"))
 			score.Disabled(app.busy || app.dialogOpen || app.openedReadOnly)
 		case "stream":
-			field := ui.TextInput(c, &app.redisEntryField).Height(34).Placeholder(app.localized("字段名")).Label(app.localized("字段名")).Grow(1)
+			field := app.textInput(&app.redisEntryField).Placeholder(app.localized("字段名")).Style(s.Height(34), s.Grow(1)).Label(app.localized("字段名"))
 			field.Disabled(app.busy || app.dialogOpen || app.openedReadOnly)
 		}
-		value := ui.TextInput(c, &app.redisValueDraft).Height(34).Placeholder(app.localized("值")).Label(app.localized("值")).Grow(1)
+		value := app.textInput(&app.redisValueDraft).Placeholder(app.localized("值")).Style(s.Height(34), s.Grow(1)).Label(app.localized("值"))
 		value.Disabled(app.busy || app.dialogOpen || app.openedReadOnly)
-		save := iconPrimaryButton(c, app.localized("保存…"), actionIcons["save"]).Width(34).Height(32).Padding(4)
+		save := iconPrimaryButton(app.localized("保存…"), actionIcons["save"]).Style(s.Width(34), s.Height(32), s.Padding(4))
 		save.Disabled(app.busy || app.dialogOpen || app.openedReadOnly)
-		if save.Clicked() {
+		save.OnClick(func() {
+			defer app.refreshUI()
 			app.writeRedisKey()
-		}
-		cancel := iconButton(c, app.localized("取消"), actionIcons["close"]).Width(32).Height(32).Padding(4)
+		})
+		cancel := iconButton(app.localized("取消"), actionIcons["close"]).Style(s.Width(32), s.Height(32), s.Padding(4))
 		cancel.Disabled(app.busy || app.dialogOpen)
-		if cancel.Clicked() {
+		cancel.OnClick(func() {
+			defer app.refreshUI()
 			app.redisEntryEditorOpen = false
 			app.redisEntryField = ""
 			app.redisValueDraft = ""
-		}
+		})
 	})
 }
 
@@ -212,23 +230,23 @@ func redisEntryColumns(app *workbench, kind string) []ui.TableColumn {
 	}
 }
 
-func redisTypeColor(c *ui.Context, kind string) ui.Color {
+func redisTypeColor(kind string) s.Color {
 	switch kind {
 	case "string":
-		return c.Theme().Success
+		return s.Palette.Success
 	case "hash":
-		return c.Theme().Warning
+		return s.Palette.Warning
 	case "list":
-		return ui.Hex("#3b82f6")
+		return s.Hex("#3b82f6")
 	case "set":
-		return ui.Hex("#a855f7")
+		return s.Hex("#a855f7")
 	case "zset":
-		return ui.Hex("#f97316")
+		return s.Hex("#f97316")
 	case "stream":
-		return ui.Hex("#14b8a6")
+		return s.Hex("#14b8a6")
 	case "json":
-		return ui.Hex("#ec4899")
+		return s.Hex("#ec4899")
 	default:
-		return c.Theme().TextMuted
+		return s.Palette.TextMuted
 	}
 }

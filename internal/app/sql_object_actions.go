@@ -18,16 +18,18 @@ func (app *workbench) schemaContextMenu(menu *ui.Menu, connectionID string, driv
 	store, readOnly := app.sqlConnectionForID(connectionID)
 	canUseWorkspace := store != nil && !app.busy && !app.exporting && !app.dialogOpen
 	canAddWorkspace := canUseWorkspace && (!app.queryWorkspaceRequested || app.workspaceCount() < maxWorkspaces)
-	if menu.Item("＋  " + app.localized("新建表…")).Disabled(!canAddWorkspace || driver != connection.DriverSQLite && driver != connection.DriverMySQL && driver != connection.DriverPostgreSQL || readOnly).Chosen() {
+	menu.Item("＋  " + app.localized("新建表…")).Disabled(!canAddWorkspace || driver != connection.DriverSQLite && driver != connection.DriverMySQL && driver != connection.DriverPostgreSQL || readOnly).OnClick(func() {
+		defer app.refreshUI()
 		if activate() {
 			app.openNewTableStructureEditor(schema)
 		}
-	}
-	if menu.Item("▤  " + app.localized("新建查询")).Disabled(!canAddWorkspace).Chosen() {
+	})
+	menu.Item("▤  " + app.localized("新建查询")).Disabled(!canAddWorkspace).OnClick(func() {
+		defer app.refreshUI()
 		if activate() {
 			app.openObjectSQLQuery(connection.Object{Schema: schema}, "")
 		}
-	}
+	})
 	menu.Separator()
 	exportLabel := "导出 Schema"
 	if driver == connection.DriverMySQL || driver == connection.DriverSQLite {
@@ -36,17 +38,19 @@ func (app *workbench) schemaContextMenu(menu *ui.Menu, connectionID string, driv
 	menu.Submenu("⇩  "+app.localized(exportLabel), func(submenu *ui.Menu) {
 		addSQLDatabaseExportOptionsForConnection(app, submenu, connectionID, schema)
 	})
-	if menu.Item("⇧  " + app.localized("导入数据…")).Disabled(!canUseWorkspace || readOnly || app.tableImporterForSQLConnection(connectionID) == nil).Chosen() {
+	menu.Item("⇧  " + app.localized("导入数据…")).Disabled(!canUseWorkspace || readOnly || app.tableImporterForSQLConnection(connectionID) == nil).OnClick(func() {
+		defer app.refreshUI()
 		if activate() {
 			app.importCSVIntoNamespace(connectionID, driver, schema)
 		}
-	}
+	})
 	menu.Separator()
-	if menu.Item("↻  " + app.localized("刷新")).Disabled(!canUseWorkspace).Chosen() {
+	menu.Item("↻  " + app.localized("刷新")).Disabled(!canUseWorkspace).OnClick(func() {
+		defer app.refreshUI()
 		if activate() {
 			app.refreshCurrentConnection()
 		}
-	}
+	})
 }
 
 func addSQLDatabaseExportOptions(app *workbench, menu *ui.Menu, scope string) {
@@ -55,9 +59,10 @@ func addSQLDatabaseExportOptions(app *workbench, menu *ui.Menu, scope string) {
 		includeData bool
 	}{{"仅结构 SQL…", false}, {"结构和数据 SQL…", true}} {
 		option := option
-		if menu.Item(app.localized(option.label)).Disabled(app.busy || app.exporting || app.dialogOpen || app.store == nil).Chosen() {
+		menu.Item(app.localized(option.label)).Disabled(app.busy || app.exporting || app.dialogOpen || app.store == nil).OnClick(func() {
+			defer app.refreshUI()
 			app.exportSQLDatabase(scope, option.includeData)
-		}
+		})
 	}
 }
 
@@ -68,12 +73,13 @@ func addSQLDatabaseExportOptionsForConnection(app *workbench, menu *ui.Menu, con
 		includeData bool
 	}{{"仅结构 SQL…", false}, {"结构和数据 SQL…", true}} {
 		option := option
-		if menu.Item(app.localized(option.label)).Disabled(app.busy || app.exporting || app.dialogOpen || store == nil).Chosen() {
+		menu.Item(app.localized(option.label)).Disabled(app.busy || app.exporting || app.dialogOpen || store == nil).OnClick(func() {
 			if connectionID != app.openedConnectionID && !app.activateLiveConnectionForWorkspace(connectionID) {
 				return
 			}
 			app.exportSQLDatabase(scope, option.includeData)
-		}
+			app.refreshUI()
+		})
 	}
 }
 
@@ -123,57 +129,66 @@ func (app *workbench) sqlObjectContextMenuForConnection(menu *ui.Menu, connectio
 	activate := func() bool {
 		return connectionID == "" || connectionID == app.openedConnectionID || app.activateLiveConnectionForWorkspace(connectionID)
 	}
-	if menu.Item("⎘  " + app.localized("复制名称")).Chosen() {
+	menu.Item("⎘  " + app.localized("复制名称")).OnClick(func() {
+		defer app.refreshUI()
 		mygo.Clipboard.WriteText(object.Name)
-	}
+	})
 	menu.Submenu("⌘  "+app.localized("生成 SQL"), func(submenu *ui.Menu) {
 		for _, action := range []struct{ label, kind string }{
 			{"SELECT 模板", "select"}, {"INSERT 模板", "insert"}, {"UPDATE 模板", "update"}, {"DELETE 模板", "delete"}, {"重命名模板", "rename"},
 		} {
 			action := action
-			if submenu.Item(app.localized(action.label)).Disabled(app.busy || app.exporting || app.dialogOpen || (action.kind == "select" && !isSQLTableOrView(object.Type)) || (action.kind != "select" && object.Type != "table") || (app.queryWorkspaceRequested && app.workspaceCount() >= maxWorkspaces)).Chosen() {
+			submenu.Item(app.localized(action.label)).Disabled(app.busy || app.exporting || app.dialogOpen || (action.kind == "select" && !isSQLTableOrView(object.Type)) || (action.kind != "select" && object.Type != "table") || (app.queryWorkspaceRequested && app.workspaceCount() >= maxWorkspaces)).OnClick(func() {
+				defer app.refreshUI()
 				if activate() {
 					app.openObjectSQLTemplate(object, action.kind)
 				}
-			}
+			})
 		}
 	})
 	menu.Separator()
-	if menu.Item("▦  " + app.localized("查看数据")).Disabled(!isSQLTableOrView(object.Type) || app.busy || app.exporting || app.dialogOpen).Chosen() {
+	menu.Item("▦  " + app.localized("查看数据")).Disabled(!isSQLTableOrView(object.Type) || app.busy || app.exporting || app.dialogOpen).OnClick(func() {
+		defer app.refreshUI()
 		if activate() {
 			app.browseObjectData(object)
 		}
-	}
-	if menu.Item("▣  " + app.localized("新标签页查看")).Disabled(!isSQLTableOrView(object.Type) || app.busy || app.exporting || app.dialogOpen || app.queryWorkspaceRequested && app.workspaceCount() >= maxWorkspaces).Chosen() {
+	})
+	menu.Item("▣  " + app.localized("新标签页查看")).Disabled(!isSQLTableOrView(object.Type) || app.busy || app.exporting || app.dialogOpen || app.queryWorkspaceRequested && app.workspaceCount() >= maxWorkspaces).OnClick(func() {
+		defer app.refreshUI()
 		if activate() {
 			app.openDataWorkspaceInNewTab(object)
 		}
-	}
-	if menu.Item("＋  " + app.localized("新建查询")).Disabled(app.busy || app.exporting || app.dialogOpen).Chosen() {
+	})
+	menu.Item("＋  " + app.localized("新建查询")).Disabled(app.busy || app.exporting || app.dialogOpen).OnClick(func() {
+		defer app.refreshUI()
 		if activate() {
 			app.openObjectSQLQuery(object, "")
 		}
-	}
-	if menu.Item("⌘  " + app.localized("查看 DDL")).Disabled(!isSQLTableOrView(object.Type) || app.busy || app.exporting || app.dialogOpen || app.aiDraftPending || app.queryWorkspaceRequested && app.workspaceCount() >= maxWorkspaces).Chosen() {
+	})
+	menu.Item("⌘  " + app.localized("查看 DDL")).Disabled(!isSQLTableOrView(object.Type) || app.busy || app.exporting || app.dialogOpen || app.aiDraftPending || app.queryWorkspaceRequested && app.workspaceCount() >= maxWorkspaces).OnClick(func() {
+		defer app.refreshUI()
 		if activate() {
 			app.openTableDDL(object)
 		}
-	}
-	if menu.Item("✎  " + app.localized("编辑表结构")).Disabled(object.Type != "table" || app.busy || app.exporting || app.dialogOpen || app.queryWorkspaceRequested && app.workspaceCount() >= maxWorkspaces).Chosen() {
+	})
+	menu.Item("✎  " + app.localized("编辑表结构")).Disabled(object.Type != "table" || app.busy || app.exporting || app.dialogOpen || app.queryWorkspaceRequested && app.workspaceCount() >= maxWorkspaces).OnClick(func() {
+		defer app.refreshUI()
 		if activate() {
 			app.openTableStructureEditor(object)
 		}
-	}
-	if menu.Item("↗  " + app.localized("生成重命名 SQL")).Disabled(app.busy || app.exporting || app.dialogOpen || object.Type != "table" || app.queryWorkspaceRequested && app.workspaceCount() >= maxWorkspaces).Chosen() {
+	})
+	menu.Item("↗  " + app.localized("生成重命名 SQL")).Disabled(app.busy || app.exporting || app.dialogOpen || object.Type != "table" || app.queryWorkspaceRequested && app.workspaceCount() >= maxWorkspaces).OnClick(func() {
+		defer app.refreshUI()
 		if activate() {
 			app.openObjectSQLTemplate(object, "rename")
 		}
-	}
-	if menu.Item("✎  " + app.localized("查看结构")).Disabled(app.busy || app.exporting || app.dialogOpen).Chosen() {
+	})
+	menu.Item("✎  " + app.localized("查看结构")).Disabled(app.busy || app.exporting || app.dialogOpen).OnClick(func() {
+		defer app.refreshUI()
 		if activate() {
 			app.inspectObject(object)
 		}
-	}
+	})
 	if object.Type == "table" {
 		menu.Separator()
 		menu.Submenu("⇩  "+app.localized("导出数据"), func(submenu *ui.Menu) {
@@ -182,32 +197,36 @@ func (app *workbench) sqlObjectContextMenuForConnection(menu *ui.Menu, connectio
 				format objectExportFormat
 			}{{"导出为 CSV…", objectExportCSV}, {"导出为 JSON…", objectExportJSON}, {"导出为 SQL INSERT…", objectExportSQL}} {
 				item := item
-				if submenu.Item(app.localized(item.label)).Disabled(app.busy || app.exporting || app.dialogOpen).Chosen() {
+				submenu.Item(app.localized(item.label)).Disabled(app.busy || app.exporting || app.dialogOpen).OnClick(func() {
+					defer app.refreshUI()
 					if activate() {
 						app.exportSQLObject(object, item.format)
 					}
-				}
+				})
 			}
 		})
 		_, readOnly := app.sqlConnectionForID(connectionID)
-		if menu.Item("⇧  " + app.localized("导入数据…")).Disabled(app.busy || app.exporting || app.dialogOpen || readOnly || app.tableImporterForSQLConnection(connectionID) == nil).Chosen() {
+		menu.Item("⇧  " + app.localized("导入数据…")).Disabled(app.busy || app.exporting || app.dialogOpen || readOnly || app.tableImporterForSQLConnection(connectionID) == nil).OnClick(func() {
+			defer app.refreshUI()
 			if activate() {
 				app.importCSVIntoTable(object)
 			}
-		}
+		})
 	}
 	driver := sqlObjectDriverForConnection(app, connectionID)
-	if menu.Item("⎘  " + app.localized("复制结构 SQL")).Disabled(objectDefinitionSQLForDriver(app, driver, object) == "").Chosen() {
+	menu.Item("⎘  " + app.localized("复制结构 SQL")).Disabled(objectDefinitionSQLForDriver(app, driver, object) == "").OnClick(func() {
+		defer app.refreshUI()
 		if activate() {
 			mygo.Clipboard.WriteText(objectDefinitionSQLForDriver(app, app.openedDriver, object))
 		}
-	}
+	})
 	menu.Separator()
-	if menu.Item("↻  " + app.localized("刷新")).Disabled(app.busy || app.exporting || app.dialogOpen).Chosen() {
+	menu.Item("↻  " + app.localized("刷新")).Disabled(app.busy || app.exporting || app.dialogOpen).OnClick(func() {
+		defer app.refreshUI()
 		if activate() {
 			app.refreshCurrentConnection()
 		}
-	}
+	})
 }
 
 func (app *workbench) openObjectSQLTemplate(object connection.Object, kind string) {
@@ -455,7 +474,7 @@ func (app *workbench) refreshMongoDatabases() {
 	go func() {
 		defer cancel()
 		databases, err := store.Databases(ctx)
-		app.window.Update(func() {
+		app.updateUI(func() {
 			app.busy = false
 			if app.openedConnectionID != id {
 				return
@@ -486,7 +505,7 @@ func (app *workbench) refreshSQLObjects() {
 		if err == nil {
 			namespaces, _ = store.Namespaces(ctx)
 		}
-		app.window.Update(func() {
+		app.updateUI(func() {
 			app.busy = false
 			if app.openedConnectionID != id {
 				return

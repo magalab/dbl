@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/magalab/dbl/internal/connection"
 	"github.com/magalab/dbl/internal/preferences"
@@ -52,14 +53,14 @@ func TestInstanceInfoActionOnDisconnectedProfile(t *testing.T) {
 		ID: "sample", Name: "Offline Postgres", Driver: preferences.DriverPostgreSQL,
 		Host: "localhost", Port: 5432,
 	}}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Width(285).Children(func() { app.connectionTree(c) })
-		app.confirmationModal(c)
+	tt := ui.NewTester(func() {
+		ui.Column().Style(s.Width(285)).Children(func() { app.connectionTree() })
+		app.confirmationModal()
 	}, 800, 620)
 	if _, ok := tt.Find("Instance Info"); ok {
 		t.Fatal("row action unexpectedly visible at rest")
 	}
-	tt.Move(110, 14)
+	tt.MoveTo(ui.Point{X: 110, Y: 14})
 	if err := tt.Click("Instance Info"); err != nil {
 		t.Fatal(err)
 	}
@@ -79,10 +80,10 @@ func TestCopyFieldButtonShowsTemporarySuccess(t *testing.T) {
 		copied = value
 		return nil
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := ui.NewTester(func() {
 		for _, label := range []string{"DSN", "Host"} {
-			row := ui.Row(c)
-			row.Children(func() { app.copyFieldButton(c, row, label, label+" value", write) })
+			row := ui.Row()
+			row.Children(func() { app.copyFieldButton(row, label, label+" value", write) })
 		}
 	}, 300, 150)
 	if err := tt.Click("Copy DSN"); err != nil {
@@ -144,7 +145,7 @@ func TestMongoOverviewShowsVisibleDatabasesAndOptionalMetadata(t *testing.T) {
 		profile:       preferences.ConnectionProfile{Name: "Sample Mongo", Host: "localhost", Port: 27017},
 		mongoOverview: connection.MongoOverview{Version: "8.0", Topology: "replica"},
 	}}
-	tt := ui.NewTester(app.mongoConnectionOverview, 800, 620)
+	tt := ui.NewTester(func() { app.dynamic(app.mongoConnectionOverview) }, 800, 620)
 	for _, text := range []string{"Sample Mongo", "localhost:27017", "8.0", "Replica set", "Visible databases", "warehouse"} {
 		if !tt.HasText(text) {
 			t.Errorf("MongoDB overview missing %q", text)
@@ -157,6 +158,7 @@ func TestMongoOverviewShowsVisibleDatabasesAndOptionalMetadata(t *testing.T) {
 	}
 	app.mongoSelectedDB = "warehouse"
 	app.mongoCollections = []string{"items", "orders"}
+	app.refreshUI()
 	tt.Frame()
 	if !tt.HasText("warehouse · 2 visible collections") || app.mongoSelectedColl != "" {
 		t.Fatal("selecting a database did not show its collection count without opening a collection")

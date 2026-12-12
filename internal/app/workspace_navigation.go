@@ -276,7 +276,7 @@ func (app *workbench) stopCursorForWorkspaceChange(switchTo, closeIndex int) {
 	app.status = app.localized("正在停止当前工作区的后续结果读取…")
 	go func() {
 		closeErr := cursor.Close()
-		app.window.Update(func() {
+		app.updateUI(func() {
 			app.busy = false
 			if closeErr != nil {
 				app.reportError("关闭查询游标失败", closeErr)
@@ -297,7 +297,9 @@ func (app *workbench) removeWorkspace(index int) {
 		return
 	}
 	if index >= 0 && index < len(app.workspaces) {
+		app.cancelWorkspaceQuery(app.workspaces[index])
 		app.cancelResultCountForWorkspace(app.workspaces[index])
+		app.releaseWorkspaceSignals(app.workspaces[index])
 	}
 	wasActive := index == app.activeWorkspace
 	app.workspaces = append(app.workspaces[:index], app.workspaces[index+1:]...)

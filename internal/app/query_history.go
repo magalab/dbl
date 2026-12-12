@@ -95,7 +95,7 @@ func (app *workbench) persistQueryHistory() {
 	app.queryHistorySaveRev = revision
 	go func() {
 		err := store.SetQueryHistory(true, entries, revision)
-		app.window.Update(func() {
+		app.updateUI(func() {
 			if app.preferences != store || app.queryHistorySaveRev != revision {
 				return
 			}
@@ -125,7 +125,7 @@ func (app *workbench) setQueryHistoryEnabled(enabled bool) {
 	}
 	go func() {
 		err := store.SetQueryHistory(enabled, entries, revision)
-		app.window.Update(func() {
+		app.updateUI(func() {
 			if app.preferences != store || app.queryHistorySaveRev != revision {
 				return
 			}
@@ -165,6 +165,7 @@ func (app *workbench) shutdown() {
 	if app.lifecycleCancel != nil {
 		app.lifecycleCancel()
 	}
+	app.cancelAllWorkspaceQueries()
 	for _, cancel := range []context.CancelFunc{
 		app.cancelQuery,
 		app.cancelExport,

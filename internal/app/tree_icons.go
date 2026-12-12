@@ -1,6 +1,9 @@
 package app
 
-import "github.com/egoist/mygo/ui"
+import (
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
 
 var treeItemIcons = map[string]*ui.SVG{
 	"database":    ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg>`)),
@@ -23,22 +26,22 @@ var treeItemIcons = map[string]*ui.SVG{
 	"maintenance": ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a5 5 0 0 0-6.6 6.6L3 18l3 3 5.1-5.1a5 5 0 0 0 6.6-6.6l-3.1 3.1-3-3 3.1-3.1Z"/></svg>`)),
 }
 
-var treeItemIconColors = map[string]ui.Color{
-	"database":  ui.Hex("#eab308"),
-	"folder":    ui.Hex("#3b82f6"),
-	"schema":    ui.Hex("#f59e0b"),
-	"table":     ui.Hex("#22c55e"),
-	"view":      ui.Hex("#a855f7"),
-	"index":     ui.Hex("#f59e0b"),
-	"trigger":   ui.Hex("#f97316"),
-	"event":     ui.Hex("#f97316"),
-	"function":  ui.Hex("#f59e0b"),
-	"sequence":  ui.Hex("#10b981"),
-	"type":      ui.Hex("#8b5cf6"),
-	"extension": ui.Hex("#8b5cf6"),
-	"query":     ui.Hex("#3b82f6"),
-	"users":     ui.Hex("#14b8a6"),
-	"key":       ui.Hex("#ef4444"),
-	"lease":     ui.Hex("#f59e0b"),
-	"dashboard": ui.Hex("#06b6d4"),
+var treeItemIconColors = map[string]s.Color{
+	"database":  s.Hex("#eab308"),
+	"folder":    s.Hex("#3b82f6"),
+	"schema":    s.Hex("#f59e0b"),
+	"table":     s.Hex("#22c55e"),
+	"view":      s.Hex("#a855f7"),
+	"index":     s.Hex("#f59e0b"),
+	"trigger":   s.Hex("#f97316"),
+	"event":     s.Hex("#f97316"),
+	"function":  s.Hex("#f59e0b"),
+	"sequence":  s.Hex("#10b981"),
+	"type":      s.Hex("#8b5cf6"),
+	"extension": s.Hex("#8b5cf6"),
+	"query":     s.Hex("#3b82f6"),
+	"users":     s.Hex("#14b8a6"),
+	"key":       s.Hex("#ef4444"),
+	"lease":     s.Hex("#f59e0b"),
+	"dashboard": s.Hex("#06b6d4"),
 }

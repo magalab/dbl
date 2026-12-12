@@ -43,7 +43,7 @@ func (app *workbench) grantEtcdLease() {
 			ctx, cancel := app.withTaskTimeout(queryTimeout)
 			defer cancel()
 			lease, err := admin.GrantLease(ctx, ttlSeconds)
-			app.window.Update(func() {
+			app.updateUI(func() {
 				if app.openedConnectionID != connectionID || app.etcdStore == nil {
 					return
 				}
@@ -96,7 +96,7 @@ func (app *workbench) revokeEtcdLease() {
 			ctx, cancel := app.withTaskTimeout(queryTimeout)
 			defer cancel()
 			err := admin.RevokeLease(ctx, leaseID)
-			app.window.Update(func() {
+			app.updateUI(func() {
 				if app.openedConnectionID != connectionID || app.etcdStore == nil {
 					return
 				}

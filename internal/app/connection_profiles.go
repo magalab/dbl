@@ -164,7 +164,7 @@ func (app *workbench) checkConnection() {
 		ctx, cancel := app.withTaskTimeout(5 * time.Second)
 		defer cancel()
 		err := store.HealthCheck(ctx)
-		app.window.Update(func() {
+		app.updateUI(func() {
 			app.busy = false
 			if app.store != store {
 				return
@@ -312,7 +312,7 @@ func (app *workbench) saveConnectionProfile(connectAfterSave bool) {
 			var err error
 			newTLSCertRef, err = storeFileCredential(certPath)
 			if err != nil {
-				app.window.Update(func() { app.busy = false; app.reportError("保存 etcd 客户端证书失败", err) })
+				app.updateUI(func() { app.busy = false; app.reportError("保存 etcd 客户端证书失败", err) })
 				return
 			}
 			profile.TLSCertRef = string(newTLSCertRef)
@@ -324,7 +324,7 @@ func (app *workbench) saveConnectionProfile(connectAfterSave bool) {
 				if newTLSCertRef != "" {
 					_ = vault.Delete(newTLSCertRef)
 				}
-				app.window.Update(func() { app.busy = false; app.reportError("保存 etcd 客户端私钥失败", err) })
+				app.updateUI(func() { app.busy = false; app.reportError("保存 etcd 客户端私钥失败", err) })
 				return
 			}
 			profile.TLSKeyRef = string(newTLSKeyRef)
@@ -339,7 +339,7 @@ func (app *workbench) saveConnectionProfile(connectAfterSave bool) {
 				if newTLSKeyRef != "" {
 					_ = vault.Delete(newTLSKeyRef)
 				}
-				app.window.Update(func() {
+				app.updateUI(func() {
 					app.busy = false
 					app.reportError("保存系统凭据失败", err)
 				})
@@ -364,7 +364,7 @@ func (app *workbench) saveConnectionProfile(connectAfterSave bool) {
 		if err == nil {
 			cleanupErr = deleteUnusedCredentials(vault, []credentials.Reference{previousRef, previousTLSCertRef, previousTLSKeyRef}, settings.ConnectionProfiles)
 		}
-		app.window.Update(func() {
+		app.updateUI(func() {
 			app.busy = false
 			if err != nil {
 				app.reportError("保存连接配置失败", err)
@@ -418,7 +418,7 @@ func (app *workbench) deleteConnectionProfile(id string) {
 			vault := app.vault
 			cleanupErr = deleteUnusedCredentials(vault, credentialRefs, settings.ConnectionProfiles)
 		}
-		app.window.Update(func() {
+		app.updateUI(func() {
 			app.busy = false
 			if err != nil {
 				app.reportError("删除连接配置失败", err)

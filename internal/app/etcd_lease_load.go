@@ -39,7 +39,7 @@ func (app *workbench) refreshEtcdLeases() {
 				detail, detailErr = admin.LeaseDetails(ctx, selectedID)
 			}
 		}
-		app.window.Update(func() {
+		app.updateUI(func() {
 			if app.openedConnectionID != connectionID || app.etcdStore != store {
 				return
 			}
@@ -75,7 +75,7 @@ func (app *workbench) loadEtcdLeaseDetails(leaseID int64) {
 		ctx, cancel := app.withTaskTimeout(15 * time.Second)
 		defer cancel()
 		detail, err := admin.LeaseDetails(ctx, leaseID)
-		app.window.Update(func() {
+		app.updateUI(func() {
 			if app.openedConnectionID != connectionID || app.etcdStore != store || app.etcdSelectedLeaseID != leaseID {
 				return
 			}

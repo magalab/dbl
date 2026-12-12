@@ -5,142 +5,160 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/magalab/dbl/internal/preferences"
 	"github.com/magalab/dbl/internal/safeerror"
 )
 
-func (app *workbench) view(c *ui.Context) {
-	app.applyInterfaceTheme(c)
-	defer app.scheduleQueryDraftSave()
-	if app.status != "" && app.status != app.announcedStatus {
-		c.Announce(app.localized(app.status))
-		app.announcedStatus = app.status
-	}
-	windowWidth, _ := c.Size()
-	app.aiFullPage = app.showAI && windowWidth < aiDockBreakpoint
-	ui.Column(c).Fill().Children(func() {
-		app.toolbar(c)
-		showWorkspaceMessage := app.activeQuery != nil && !app.activeQuery.dataView && !app.activeQuery.schemaView && !app.activeQuery.connectionView && !app.aiFullPage && app.documentStore == nil && app.keyStore == nil && app.etcdStore == nil
-		mainArea := func() {
-			if !app.hasActiveConnection() && !app.showAI {
-				ui.Column(c).Fill().Children(func() {
-					if app.queryWorkspaceRequested {
-						app.workspace(c)
+func (app *workbench) view() {
+	c := ui.Current()
+	app.ensureSignals()
+	ui.Effect(func() {
+		_ = app.uiRevision()
+		app.applyInterfaceTheme()
+		app.scheduleQueryDraftSave()
+		app.scheduleLayoutSave()
+		if app.status != "" && app.status != app.announcedStatus {
+			c.Announce(app.localized(app.status))
+			app.announcedStatus = app.status
+		}
+	})
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+		app.dynamic(func() {
+			windowWidth := c.Size().Get().Width
+			app.aiFullPage = app.showAI && windowWidth < aiDockBreakpoint
+			app.toolbar()
+			showWorkspaceMessage := app.activeQuery != nil && !app.activeQuery.dataView && !app.activeQuery.schemaView && !app.activeQuery.connectionView && !app.aiFullPage && app.documentStore == nil && app.keyStore == nil && app.etcdStore == nil
+			mainArea := func() {
+				if !app.hasActiveConnection() && !app.showAI {
+					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+						if app.queryWorkspaceRequested {
+							app.workspace()
+						} else {
+							app.connectionWelcome()
+						}
+					})
+					return
+				}
+				if windowWidth >= aiDockBreakpoint {
+					if app.showAI {
+						ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Direction(ui.RightToLeft).Children(func() {
+							app.splitHorizontal(&app.aiPanelWidth, func() {
+								ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(320), s.Padding(12), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(c.Theme().Radius)).Direction(ui.LeftToRight).Children(func() {
+									app.aiWorkspace()
+								})
+							}, func() {
+								ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Direction(ui.LeftToRight).Children(func() {
+									app.workspace()
+								})
+							}).Style(s.Grow(1))
+						})
 					} else {
-						app.connectionWelcome(c)
+						ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() { app.workspace() })
+					}
+				} else {
+					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+						app.workspace()
+					})
+				}
+			}
+			rightPane := func() {
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+					ui.Box().Style(s.Grow(1), s.MinHeight(0)).Children(mainArea)
+					if !showWorkspaceMessage {
+						ui.Row().Style(s.Padding(8, 12)).Children(func() {
+							ui.Text(app.localized(app.status)).Style(s.Grow(1), s.SingleLine(true)).Role(ui.RoleStatus)
+						})
 					}
 				})
+			}
+			if app.leftCollapsed {
+				rightPane()
+			} else {
+				app.splitHorizontal(&app.leftWidth, func() {
+					app.connections()
+				}, rightPane).Style(s.Grow(1))
+			}
+		})
+	})
+	connEditorOpen := app.sigBool(&app.showConnectionEditor)
+	ui.Effect(func() {
+		if !connEditorOpen.Get() && app.showConnectionEditor {
+			app.showConnectionEditor = false
+			app.connectionEditorOffset = ui.Point{}
+			app.discardConnectionEditorSecrets()
+			app.refreshUI()
+		}
+	})
+	ui.DialogBase(connEditorOpen, func(backdrop, panel ui.Element) {
+		app.dynamic(func() {
+			if !app.showConnectionEditor {
 				return
 			}
-			if windowWidth >= aiDockBreakpoint {
-				if app.showAI {
-					ui.Column(c).Fill().Direction(ui.RightToLeft).Children(func() {
-						ui.Split(c, &app.aiPanelWidth, func() {
-							ui.Column(c).Fill().Direction(ui.LeftToRight).MinWidth(320).Padding(12).Background(c.Theme().Surface).Border(1, c.Theme().Border).Radius(c.Theme().Radius).Children(func() {
-								app.aiWorkspace(c)
-							})
-						}, func() {
-							ui.Column(c).Fill().Direction(ui.LeftToRight).Children(func() {
-								app.workspace(c)
-							})
-						}).Grow(1)
+			theme := c.Theme()
+			sz := c.Size().Get()
+			width, height := sz.Width, sz.Height
+			backdrop.Style(s.Background(s.RGBA(0, 0, 0, 0.4)))
+			panel.Style(
+				s.Width(620),
+				s.Padding(theme.Space(5)),
+				s.Gap(theme.Space(3)),
+				s.Radius(theme.Space(2.5)),
+				s.Background(theme.Background.Mix(theme.Surface, 0.45)),
+				s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+				s.MaxWidth(width-theme.Space(10)),
+				s.MaxHeight(height-theme.Space(10)),
+				s.Shadow(s.BoxShadow{X: 0, Y: 10, Blur: 30, Spread: 0, Color: s.RGBA(0, 0, 0, 0.3)}),
+			)
+			ui.Column().Style(s.Width(580), s.MaxWidth(s.Percent(100)), s.Padding(16), s.Gap(8)).Children(func() {
+				ui.Row().Style(s.Gap(8), s.Cursor(s.CursorGrab)).Children(func() {
+					title := "新建连接"
+					if app.selectedProfileID != "" {
+						title = "编辑连接"
+					}
+					ui.Text(app.localized(title)).Style(s.FontWeight(s.Bold), s.Grow(1)).Role(ui.RoleHeading).Level(1)
+					iconButton(app.localized("关闭"), actionIcons["close"]).Style(s.Width(32), s.Height(32), s.Padding(5)).OnClick(func() {
+						app.showConnectionEditor = false
+						app.discardConnectionEditorSecrets()
+						app.refreshUI()
 					})
-				} else {
-					ui.Column(c).Fill().Children(func() { app.workspace(c) })
-				}
-			} else {
-				ui.Column(c).Fill().Children(func() {
-					app.workspace(c)
 				})
-			}
-		}
-		rightPane := func() {
-			ui.Column(c).Fill().Children(func() {
-				ui.Box(c).Grow(1).MinHeight(0).Children(mainArea)
-				if !showWorkspaceMessage {
-					ui.Row(c).Padding(8, 12).Children(func() {
-						ui.Text(c, app.localized(app.status)).Grow(1).SingleLine().Role(ui.RoleStatus)
+				ui.ScrollView().Style(s.Grow(1), s.MinHeight(0)).Children(func() {
+					ui.Column().Style(s.Padding(4, 20, 4, 4), s.Gap(8)).Children(func() {
+						app.connectionProfileForm()
 					})
-				}
-			})
-		}
-		if app.leftCollapsed {
-			rightPane()
-		} else {
-			ui.Split(c, &app.leftWidth, func() {
-				app.connections(c)
-			}, rightPane).Grow(1)
-		}
-		app.scheduleLayoutSave()
-	})
-	connectionEditor := ui.DialogBase(c, &app.showConnectionEditor, func(backdrop, panel ui.Element) {
-		theme := c.Theme()
-		width, height := c.Size()
-		backdrop.Background(ui.RGBA(0, 0, 0, 0.4))
-		panel.Width(620).Padding(theme.Space(5)).Gap(theme.Space(3)).Radius(theme.Space(2.5)).
-			Background(theme.Background.Mix(theme.Surface, 0.45)).Border(1, theme.Border).
-			MaxWidth(width-theme.Space(10)).MaxHeight(height-theme.Space(10)).
-			Shadow(0, 10, 30, 0, ui.RGBA(0, 0, 0, 0.3))
-		ui.Column(c).Width(580).MaxWidthPercent(100).Padding(16).Gap(8).Children(func() {
-			ui.Row(c).Gap(8).Cursor(ui.CursorGrab).Children(func() {
-				title := "新建连接"
-				if app.selectedProfileID != "" {
-					title = "编辑连接"
-				}
-				ui.Text(c, app.localized(title)).Bold().Role(ui.RoleHeading).Level(1).Grow(1)
-				if iconButton(c, app.localized("关闭"), actionIcons["close"]).Size(32, 32).Padding(5).Clicked() {
-					app.showConnectionEditor = false
-					app.discardConnectionEditorSecrets()
-				}
-			})
-			ui.Scroll(c).Grow(1).MinHeight(0).Children(func() {
-				ui.Column(c).Padding(4, 20, 4, 4).Gap(8).Children(func() {
-					app.connectionProfileForm(c)
 				})
+				app.connectionProfileFormActions()
 			})
-			app.connectionProfileFormActions(c)
 		})
 	})
-	if app.showConnectionEditor {
-		width, height := c.Size()
-		modalBounds := connectionEditor.Bounds()
-		halfWidth := max(float32(0), (width-modalBounds.W)/2-5)
-		halfHeight := max(float32(0), (height-modalBounds.H)/2-5)
-		bounds := ui.Rect{X: -halfWidth, Y: -halfHeight, W: halfWidth * 2, H: halfHeight * 2}
-		connectionEditor.Draggable(&app.connectionEditorOffset, ui.DraggableOptions{Bounds: &bounds, Rigid: true})
-	} else {
-		app.connectionEditorOffset = ui.Point{}
-	}
-	if connectionEditor.Dismissed() {
-		app.discardConnectionEditorSecrets()
-	}
-	if ui.Modal(c, &app.showRedisAliasEditor, func() {
-		ui.Column(c).Width(420).Padding(16).Gap(12).Children(func() {
-			ui.Text(c, app.localized("设置数据库别名")).Bold().Role(ui.RoleHeading).Level(2)
-			alias := ui.TextInput(c, &app.redisAliasDraft).Placeholder(app.localized("留空则显示默认 db 编号")).Label(app.localized("数据库别名"))
+	app.dialog(&app.showRedisAliasEditor, nil, func(_ ui.Element) {
+		ui.Column().Style(s.Width(420), s.Padding(16), s.Gap(12)).Children(func() {
+			ui.Text(app.localized("设置数据库别名")).Style(s.FontWeight(s.Bold)).Role(ui.RoleHeading).Level(2)
+			alias := app.textInput(&app.redisAliasDraft).Placeholder(app.localized("留空则显示默认 db 编号")).Label(app.localized("数据库别名"))
 			alias.Disabled(app.busy || app.dialogOpen)
-			ui.Row(c).Gap(8).Children(func() {
-				if ui.Button(c, app.localized("取消")).Clicked() {
+			ui.Row().Style(s.Gap(8)).Children(func() {
+				ui.Button(app.localized("取消")).OnClick(func() {
 					app.showRedisAliasEditor = false
-				}
-				save := ui.PrimaryButton(c, app.localized("保存"))
+					app.refreshUI()
+				})
+				save := ui.PrimaryButton(app.localized("保存"))
 				save.Disabled(app.busy || app.dialogOpen)
-				if save.Clicked() {
+				save.OnClick(func() {
 					app.saveRedisDatabaseAlias()
-				}
+					app.refreshUI()
+				})
 			})
 		})
-	}).Dismissed() {
-		app.showRedisAliasEditor = false
-	}
-	app.redisKeyEditorModal(c)
-	app.savedQueryEditorModal(c)
-	app.etcdCreateKeyModal(c)
-	app.etcdGrantLeaseModal(c)
-	app.sqlDatabaseCreateModal(c)
-	app.sqlImportWizardModal(c)
-	app.confirmationModal(c)
+	})
+	app.redisKeyEditorModal()
+	app.savedQueryEditorModal()
+	app.etcdCreateKeyModal()
+	app.etcdGrantLeaseModal()
+	app.sqlDatabaseCreateModal()
+	app.sqlImportWizardModal()
+	app.confirmationModal()
 }
 
 func (app *workbench) currentLayout() preferences.Layout {
@@ -185,7 +203,7 @@ func (app *workbench) scheduleLayoutSave() {
 			go func() {
 				err := store.SetLayout(layout, revision)
 				if err != nil {
-					app.window.Update(func() {
+					app.updateUI(func() {
 						app.layoutSaving = false
 						if app.preferences != store {
 							return
@@ -288,100 +306,122 @@ var actionIcons = map[string]*ui.SVG{
 	"settings":       ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z"/><path d="m19.4 15 .1.1 1.4 1.1-1.5 2.6-1.7-.7a8 8 0 0 1-1.8 1l-.3 1.9h-3l-.3-1.9a8 8 0 0 1-1.8-1l-1.7.7-1.5-2.6 1.4-1.1a7 7 0 0 1 0-2l-1.4-1.1 1.5-2.6 1.7.7a8 8 0 0 1 1.8-1l.3-1.9h3l.3 1.9a8 8 0 0 1 1.8 1l1.7-.7 1.5 2.6-1.4 1.1a7 7 0 0 1 0 2Z"/></svg>`)),
 }
 
-func iconButton(c *ui.Context, label string, icon *ui.SVG) ui.Element {
-	button := ui.Button(c, "").Label(label).Tooltip(label)
-	button.Padding(c.Theme().Space(1.5))
-	button.Children(func() { ui.Icon(c, icon).Size(16, 16) })
+func iconButton(label string, icon *ui.SVG) ui.Element {
+	c := ui.Current()
+	button := ui.Button("").Label(label).Tooltip(label).Style(s.Padding(c.Theme().Space(1.5)))
+	button.Children(func() { ui.Icon(icon).Style(s.Width(16), s.Height(16)) })
 	return button
 }
 
-func iconPrimaryButton(c *ui.Context, label string, icon *ui.SVG) ui.Element {
-	button := ui.PrimaryButton(c, "").Label(label).Tooltip(label)
-	button.Padding(c.Theme().Space(1.5))
-	button.Children(func() { ui.Icon(c, icon).Size(16, 16) })
+func iconPrimaryButton(label string, icon *ui.SVG) ui.Element {
+	c := ui.Current()
+	button := ui.PrimaryButton("").Label(label).Tooltip(label).Style(s.Padding(c.Theme().Space(1.5)))
+	button.Children(func() { ui.Icon(icon).Style(s.Width(16), s.Height(16)) })
 	return button
 }
 
-func (app *workbench) toolbar(c *ui.Context) {
-	bar := c.TitleBar()
-	ui.Row(c).FillWidth().Height(max(bar.Height, 32)).Shrink(0).Padding(0, bar.Right+8, 0, bar.Left+8).Gap(8).DragWindow().Children(func() {
-		leftPanel := iconButton(c, app.localized("切换左侧边栏 · ⌘/Ctrl+B"), actionIcons["panelLeft"])
+func (app *workbench) toolbar() {
+	c := ui.Current()
+	bar := c.TitleBar().Get()
+	ui.Row().Style(s.Width(s.Fill), s.Height(max(bar.Height, 32)), s.NoShrink(true), s.Padding(0, bar.Right+8, 0, bar.Left+8), s.Gap(8)).DragWindow().Children(func() {
+		leftPanel := iconButton(app.localized("切换左侧边栏 · ⌘/Ctrl+B"), actionIcons["panelLeft"])
 		leftPanel.Selected(!app.leftCollapsed)
-		if leftPanel.Clicked() {
+		leftPanel.OnClick(func() {
 			app.toggleLeftPanel()
-		}
-		newConnection := iconPrimaryButton(c, app.localized("新建连接…"), actionIcons["add"])
+			app.refreshUI()
+		})
+		newConnection := iconPrimaryButton(app.localized("新建连接…"), actionIcons["add"])
 		newConnection.Disabled(app.busy || app.exporting || app.dialogOpen)
-		if newConnection.Clicked() {
+		newConnection.OnClick(func() {
 			app.beginNewConnection()
-		}
-		newQuery := iconButton(c, app.localized("新建查询工作区"), actionIcons["query"])
+			app.refreshUI()
+		})
+		newQuery := iconButton(app.localized("新建查询工作区"), actionIcons["query"])
 		newQuery.Disabled(app.busy || app.exporting || app.dialogOpen || (app.hasActiveConnection() && app.store == nil))
-		if newQuery.Clicked() {
+		newQuery.OnClick(func() {
 			app.addWorkspace()
-		}
+			app.refreshUI()
+		})
 		if app.aiRunning {
-			cancelAI := ui.Button(c, app.localized("取消 AI 请求"))
-			if cancelAI.Clicked() && app.aiCancel != nil {
-				app.aiCancel()
-			}
+			ui.Button(app.localized("取消 AI 请求")).OnClick(func() {
+				defer app.refreshUI()
+				if app.aiCancel != nil {
+					app.aiCancel()
+				}
+			})
 		}
 		if app.exporting && app.cancelExport != nil {
-			if ui.Button(c, app.localized("取消导出")).Clicked() {
+			ui.Button(app.localized("取消导出")).OnClick(func() {
+				defer app.refreshUI()
 				app.cancelExport()
-			}
-		} else if app.busy && app.cancelQuery != nil {
-			if !app.sqlQueryTabActive() && ui.Button(c, app.localized("取消查询")).Clicked() && app.cancelQuery != nil {
-				app.cancelQuery()
+			})
+		} else if (app.busy && app.cancelQuery != nil) || app.activeQueryRunning() {
+			if !app.sqlQueryTabActive() {
+				ui.Button(app.localized("取消查询")).OnClick(func() {
+					defer app.refreshUI()
+					if cancelFn := app.activeQueryCancel(); cancelFn != nil {
+						cancelFn()
+					}
+				})
 			}
 		} else if app.busy && app.cancelRedis != nil {
-			if ui.Button(c, app.localized("取消 Redis 操作")).Clicked() && app.cancelRedis != nil {
-				app.cancelRedis()
-			}
+			ui.Button(app.localized("取消 Redis 操作")).OnClick(func() {
+				defer app.refreshUI()
+				if app.cancelRedis != nil {
+					app.cancelRedis()
+				}
+			})
 		} else if app.busy && app.mongoCancel != nil {
-			if ui.Button(c, app.localized("取消 MongoDB 操作")).Clicked() && app.mongoCancel != nil {
-				app.mongoCancel()
-			}
+			ui.Button(app.localized("取消 MongoDB 操作")).OnClick(func() {
+				defer app.refreshUI()
+				if app.mongoCancel != nil {
+					app.mongoCancel()
+				}
+			})
 		} else if app.busy || app.exporting {
 			if !app.sqlQueryTabActive() {
-				ui.Text(c, app.localized("处理中…"))
+				ui.Text(app.localized("处理中…"))
 			}
 		} else if app.keyStore != nil || app.documentStore != nil || app.etcdStore != nil {
 			// Non-SQL data sources provide their actions in their own workspaces.
 		} else if app.store != nil && app.aiDraftPending {
-			ui.Text(c, app.localized("AI 草稿执行前审阅")).Bold()
-			ui.Text(c, app.localized("目标：")+app.openedLabel+" · "+string(app.openedDriver)+" · "+app.localized(environmentLabel(app.openedEnvironment))).TextColor(c.Theme().TextMuted)
-			ui.Text(c, app.localized("SQL 类型估计：")+app.localized(sqlRiskSummary(app.aiDraftStatement))+"。请确认目标、语句与影响范围。").TextColor(c.Theme().TextMuted)
-			ui.Text(c, app.aiDraftStatement).Selectable()
-			ui.Row(c).Gap(8).Children(func() {
-				confirm := ui.PrimaryButton(c, app.localized("确认并执行此草稿"))
+			ui.Text(app.localized("AI 草稿执行前审阅")).Style(s.FontWeight(s.Bold))
+			ui.Text(app.localized("目标：") + app.openedLabel + " · " + string(app.openedDriver) + " · " + app.localized(environmentLabel(app.openedEnvironment))).Style(s.TextColor(s.Palette.TextMuted))
+			ui.Text(app.localized("SQL 类型估计：") + app.localized(sqlRiskSummary(app.aiDraftStatement)) + "。请确认目标、语句与影响范围。").Style(s.TextColor(s.Palette.TextMuted))
+			ui.Text(app.aiDraftStatement).Selectable()
+			ui.Row().Style(s.Gap(8)).Children(func() {
+				confirm := ui.PrimaryButton(app.localized("确认并执行此草稿"))
 				confirm.Disabled(app.dialogOpen || app.busy || app.exporting)
-				if confirm.Clicked() {
+				confirm.OnClick(func() {
 					app.aiDraftApproved = true
 					app.executeSQL()
-				}
-				cancel := ui.Button(c, app.localized("取消审阅"))
-				if cancel.Clicked() {
+					app.refreshUI()
+				})
+				cancel := ui.Button(app.localized("取消审阅"))
+				cancel.OnClick(func() {
 					app.aiDraftPending, app.aiDraftApproved = false, false
-				}
+					app.refreshUI()
+				})
 			})
 		}
-		ui.Box(c).Grow(1)
-		app.updateToolbarButton(c)
+		ui.Box().Style(s.Grow(1))
+		app.updateToolbarButton()
 		aiLabel := "打开 AI 助手 · ⌘/Ctrl+Shift+B"
 		if app.showAI {
 			aiLabel = "关闭 AI 助手 · ⌘/Ctrl+Shift+B"
 		}
-		aiButton := iconButton(c, app.localized(aiLabel), actionIcons["sparkle"])
+		aiButton := iconButton(app.localized(aiLabel), actionIcons["sparkle"])
 		aiButton.Selected(app.showAI)
 		aiButton.Disabled(app.busy || app.exporting || app.dialogOpen)
-		if aiButton.Clicked() {
+		aiButton.OnClick(func() {
 			app.toggleAIPanel()
-		}
-		settingsButton := iconButton(c, app.localized("打开设置…"), actionIcons["settings"])
-		if settingsButton.Clicked() {
+			app.refreshUI()
+		})
+		settingsButton := iconButton(app.localized("打开设置…"), actionIcons["settings"])
+		settingsButton.OnClick(func() {
 			app.openSettings()
-		}
+			app.refreshUI()
+		})
 	})
 }
 
@@ -424,7 +464,7 @@ func (app *workbench) setLanguage(next string) {
 	app.busy = true
 	go func() {
 		err := store.SetLanguage(next, revision)
-		app.window.Update(func() {
+		app.updateUI(func() {
 			app.busy = false
 			app.invalidateSettingsWindow()
 			if err != nil {
@@ -456,7 +496,7 @@ func (app *workbench) setAppearance(next string) {
 	app.status = app.localized("正在保存外观设置…")
 	go func() {
 		err := store.SetAppearance(next, revision)
-		app.window.Update(func() {
+		app.updateUI(func() {
 			app.busy = false
 			app.invalidateSettingsWindow()
 			if err != nil {

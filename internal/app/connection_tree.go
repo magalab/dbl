@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/magalab/dbl/internal/connection"
 	"github.com/magalab/dbl/internal/databaseicons"
@@ -13,7 +14,8 @@ import (
 	"github.com/magalab/dbl/internal/safeerror"
 )
 
-func (app *workbench) connectionTree(c *ui.Context) {
+func (app *workbench) connectionTree() {
+	c := ui.Current()
 	filter := strings.ToLower(strings.TrimSpace(app.connectionSearch))
 	profiles := app.connectionProfiles
 	activeProfileShown := false
@@ -31,31 +33,36 @@ func (app *workbench) connectionTree(c *ui.Context) {
 		activeProfileShown = activeProfileShown || selected
 		open := app.connectionTreeState("profile:"+profile.ID, selected)
 		profile := profile
-		item := ui.TreeItem(c, app.profileTreeLabel(profile), open, func() {
-			app.profileConnectionTreeResources(c, profile, 0)
+		item := app.treeItem(app.profileTreeLabel(profile), open, func() {
+			app.profileConnectionTreeResources(profile, 0)
 		}).Tooltip(profile.Name).ContextMenu(func(menu *ui.Menu) {
 			app.connectionContextMenu(menu, profile, connected)
 		})
-		item = connectionTreeDecorations(c, item, string(profile.Driver), "", 0, profile.Favorite, connected)
+		item = connectionTreeDecorations(item, string(profile.Driver), "", 0, profile.Favorite, connected)
 		theme := c.Theme()
 		if connected || app.treeConnectionErrors[profile.ID] != "" {
-			item.PaddingEnd(theme.Space(8))
+			item.Style(s.PaddingEnd(theme.Space(8)))
 		}
-		if item.Hovered() || item.FocusWithin() {
-			item.Children(func() {
-				ui.Spacer(c)
-				app.connectionRowActions(c, profile, connected)
+		hovered := ui.NewSignal(false)
+		item.OnHover(func(in bool) { hovered.Set(in) })
+		item.Children(func() {
+			ui.Show(hovered, func() {
+				ui.Spacer()
+				app.connectionRowActions(profile, connected)
 			})
-		}
+		})
 		if message := app.treeConnectionErrors[profile.ID]; message != "" {
 			item = item.Tooltip(profile.Name + " · " + message).DrawOver(func(p *ui.Painter, r ui.Rect) {
 				size := c.Theme().Space(4)
-				p.Icon(actionIcons["warning"], ui.Rect{X: r.X + r.W - c.Theme().Space(3) - size, Y: r.Y + (r.H-size)/2, W: size, H: size}, c.Theme().Warning)
+				p.Icon(actionIcons["warning"], ui.Rect{X: r.X + r.W - c.Theme().Space(3) - size, Y: r.Y + (r.H-size)/2, W: size, H: size}, s.Palette.Warning)
 			})
 		}
-		if item.Clicked() && (!selected || profile.Driver == preferences.DriverRedis || profile.Driver == preferences.DriverEtcd) {
-			app.openSavedProfile(profile)
-		}
+		item.OnClick(func() {
+			if !selected || profile.Driver == preferences.DriverRedis || profile.Driver == preferences.DriverEtcd {
+				app.openSavedProfile(profile)
+				app.refreshUI()
+			}
+		})
 		if *open && profile.Driver != preferences.DriverEtcd {
 			app.ensureProfileTreeSnapshot(profile)
 		}
@@ -65,85 +72,81 @@ func (app *workbench) connectionTree(c *ui.Context) {
 		label := app.activeConnectionTreeLabel()
 		if filter == "" || strings.Contains(strings.ToLower(label), filter) {
 			open := app.connectionTreeState("current", true)
-			item := ui.TreeItem(c, label, open, func() { app.connectionTreeResources(c, 0) }).ContextMenu(func(menu *ui.Menu) {
+			item := app.treeItem(label, open, func() { app.connectionTreeResources(0) }).ContextMenu(func(menu *ui.Menu) {
 				app.activeConnectionRootContextMenu(menu)
 			})
-			item = connectionTreeDecorations(c, item, string(app.openedDriver), "", 0, false, true)
-			item.Clicked()
+			connectionTreeDecorations(item, string(app.openedDriver), "", 0, false, true)
 		}
 	}
 
 	if !app.hasActiveConnection() && len(profiles) == 0 {
-		ui.Text(c, app.localized("尚无连接配置")).TextColor(c.Theme().TextMuted)
+		ui.Text(app.localized("尚无连接配置")).Style(s.TextColor(s.Palette.TextMuted))
 	}
 }
 
-func (app *workbench) connectionRowActions(c *ui.Context, profile preferences.ConnectionProfile, connected bool) {
-	theme := c.Theme()
-	action := func(label, icon string, disabled bool) ui.Element {
-		button := iconButton(c, app.localized(label), actionIcons[icon]).Size(22, 22).Padding(3).
-			BorderWidth(0).Background(ui.Transparent).Disabled(disabled)
-		if button.Hovered() {
-			button.Background(theme.SurfaceHover)
-		}
-		return button
+func (app *workbench) connectionRowActions(profile preferences.ConnectionProfile, connected bool) {
+	action := func(label, icon string, disabled bool, onClick func()) {
+		button := iconButton(app.localized(label), actionIcons[icon]).Style(
+			s.Width(22), s.Height(22), s.Padding(3), s.BorderWidth(0), s.Background(s.Transparent),
+			s.Hover(s.Background(s.Palette.SurfaceHover)),
+		).Disabled(disabled)
+		button.OnClick(func() {
+			onClick()
+			app.refreshUI()
+		})
 	}
 	busy := app.busy || app.exporting || app.dialogOpen
 	if connected {
-		if app.canOpenProfileQuery(profile, connected) && action("新建查询", "add", false).Clicked() {
-			app.openProfileQuery(profile, "")
+		if app.canOpenProfileQuery(profile, connected) {
+			action("新建查询", "add", false, func() { app.openProfileQuery(profile, "") })
 		}
-		if action("刷新", "refresh", busy).Clicked() {
-			app.refreshProfileConnection(profile)
-		}
+		action("刷新", "refresh", busy, func() { app.refreshProfileConnection(profile) })
 	}
-	if action("实例信息", "info", app.dialogOpen).Clicked() {
-		app.showInstanceInfo(profile)
-	}
-	if connected && action("关闭连接", "unplug", busy).Clicked() {
-		app.closeProfileConnection(profile)
+	action("实例信息", "info", app.dialogOpen, func() { app.showInstanceInfo(profile) })
+	if connected {
+		action("关闭连接", "unplug", busy, func() { app.closeProfileConnection(profile) })
 	}
 }
 
-func (app *workbench) profileConnectionTreeResources(c *ui.Context, profile preferences.ConnectionProfile, depth int) {
+func (app *workbench) profileConnectionTreeResources(profile preferences.ConnectionProfile, depth int) {
 	if app.profileIsSelected(profile) {
-		app.connectionTreeResources(c, depth)
+		app.connectionTreeResources(depth)
 		return
 	}
 	id := app.profileLiveSessionID(profile)
 	live, ok := app.liveConnections[id]
 	if !ok || live.connection == nil {
 		if app.treeConnectionLoading[profile.ID] {
-			app.connectionTreeLoadingStatus(c, "正在连接…")
+			app.connectionTreeLoadingStatus("正在连接…")
 		} else if app.treeConnectionErrors[profile.ID] != "" {
-			ui.Text(c, app.localized("连接失败：")+app.treeConnectionErrors[profile.ID]).TextColor(c.Theme().Danger)
+			ui.Text(app.localized("连接失败：") + app.treeConnectionErrors[profile.ID]).Style(s.TextColor(s.Palette.Danger))
 		} else {
-			ui.Text(c, app.localized("连接后显示对象")).TextColor(c.Theme().TextMuted)
+			ui.Text(app.localized("连接后显示对象")).Style(s.TextColor(s.Palette.TextMuted))
 		}
 		return
 	}
 	if live.connection.Driver() == connection.DriverEtcd {
-		app.etcdNavigation(c, depth+1, id, profile)
+		app.etcdNavigation(depth+1, id, profile)
 		return
 	}
 	if !live.treeLoaded {
 		if message := app.treeConnectionErrors[profile.ID]; message != "" {
-			ui.Text(c, app.localized("加载对象失败：")+message).TextColor(c.Theme().Danger)
+			ui.Text(app.localized("加载对象失败：") + message).Style(s.TextColor(s.Palette.Danger))
 		} else {
-			app.connectionTreeLoadingStatus(c, "正在加载对象…")
+			app.connectionTreeLoadingStatus("正在加载对象…")
 		}
 		return
 	}
 	switch live.connection.Driver() {
 	case connection.DriverPostgreSQL, connection.DriverMySQL, connection.DriverSQLite:
-		app.profileSQLTree(c, profile, id, live.tree, depth)
+		app.profileSQLTree(profile, id, live.tree, depth)
 	case connection.DriverMongoDB:
 		for _, database := range live.tree.mongoDatabases {
 			database := database
-			item := ui.TreeItem(c, treeIconPlaceholder+database, nil, nil).Tooltip(database)
-			item = connectionTreeDecorations(c, item, "", "database", depth+1, false, false)
+			item := app.treeItem(treeIconPlaceholder+database, nil, nil).Tooltip(database)
+			item = connectionTreeDecorations(item, "", "database", depth+1, false, false)
 			item.Disabled(app.busy || app.exporting || app.dialogOpen)
-			if item.Clicked() {
+			item.OnClick(func() {
 				if !app.activateLiveConnectionForWorkspace(id) {
 					return
 				}
@@ -151,70 +154,72 @@ func (app *workbench) profileConnectionTreeResources(c *ui.Context, profile pref
 				if app.openedConnectionID == id && app.documentStore != nil {
 					app.selectMongoDatabase(database)
 				}
-			}
+				app.refreshUI()
+			})
 		}
 	case connection.DriverRedis:
 		for database := 0; database < 16; database++ {
 			database := database
-			item := ui.TreeItem(c, treeIconPlaceholder+app.redisDatabaseLabelForProfile(profile, database), nil, nil).
+			item := app.treeItem(treeIconPlaceholder+app.redisDatabaseLabelForProfile(profile, database), nil, nil).
 				ContextMenu(func(menu *ui.Menu) {
 					if app.profileIsSelected(profile) {
 						app.redisDatabaseContextMenu(menu, database)
 						return
 					}
-					if menu.Item("⇄  " + app.localized("切换到此 DB")).Disabled(app.busy || app.dialogOpen).Chosen() {
+					menu.Item("⇄  " + app.localized("切换到此 DB")).Disabled(app.busy || app.dialogOpen).OnClick(func() {
 						app.openRedisDatabaseForProfile(profile, database)
-					}
+						app.refreshUI()
+					})
 				})
-			item = connectionTreeDecorations(c, item, "", "database", depth+1, false, false)
-			if item.Clicked() {
+			item = connectionTreeDecorations(item, "", "database", depth+1, false, false)
+			item.OnClick(func() {
 				app.openRedisDatabaseForProfile(profile, database)
-			}
+				app.refreshUI()
+			})
 		}
 	default:
-		ui.Text(c, app.localized("连接后显示对象")).TextColor(c.Theme().TextMuted)
+		ui.Text(app.localized("连接后显示对象")).Style(s.TextColor(s.Palette.TextMuted))
 	}
 }
 
-func (app *workbench) connectionTreeLoadingStatus(c *ui.Context, label string) {
+func (app *workbench) connectionTreeLoadingStatus(label string) {
 	label = app.localized(label)
-	ui.Row(c).Gap(6).AlignItems(ui.Center).Tooltip(label).Children(func() {
-		ui.Spinner(c).Size(14, 14).Label(label)
-		ui.Text(c, label).TextColor(c.Theme().TextMuted)
+	ui.Row().Style(s.Gap(6), s.Align(s.Center)).Tooltip(label).Children(func() {
+		ui.Spinner().Style(s.Width(14), s.Height(14)).Label(label)
+		ui.Text(label).Style(s.TextColor(s.Palette.TextMuted))
 	})
 }
 
-func (app *workbench) profileSQLTree(c *ui.Context, profile preferences.ConnectionProfile, id string, snapshot connectionTreeSnapshot, depth int) {
+func (app *workbench) profileSQLTree(profile preferences.ConnectionProfile, id string, snapshot connectionTreeSnapshot, depth int) {
 	database := profile.Database
 	if database == "" {
 		database = snapshot.database
 	}
 	if profile.Driver == preferences.DriverPostgreSQL && database != "" {
-		item := ui.TreeItem(c, treeIconPlaceholder+database, app.connectionTreeState("pg-db:"+id, false), func() {
-			app.profileSQLNamespaces(c, profile, id, snapshot, depth+2)
+		item := app.treeItem(treeIconPlaceholder+database, app.connectionTreeState("pg-db:"+id, false), func() {
+			app.profileSQLNamespaces(profile, id, snapshot, depth+2)
 		}).Selected(false)
-		item = connectionTreeDecorations(c, item, "", "database", depth+1, false, false)
-		item.Clicked()
+		connectionTreeDecorations(item, "", "database", depth+1, false, false)
 		return
 	}
-	app.profileSQLNamespaces(c, profile, id, snapshot, depth+1)
+	app.profileSQLNamespaces(profile, id, snapshot, depth+1)
 }
 
-func (app *workbench) profileSQLNamespaces(c *ui.Context, profile preferences.ConnectionProfile, id string, snapshot connectionTreeSnapshot, depth int) {
+func (app *workbench) profileSQLNamespaces(profile preferences.ConnectionProfile, id string, snapshot connectionTreeSnapshot, depth int) {
 	for _, namespace := range snapshot.namespaces {
 		namespace := namespace
 		open := app.connectionTreeState("namespace:"+id+":"+namespace, false)
-		item := ui.TreeItem(c, treeIconPlaceholder+namespace, open, func() {
+		item := app.treeItem(treeIconPlaceholder+namespace, open, func() {
 			if profile.Driver == preferences.DriverPostgreSQL {
-				app.postgresSchemaObjectTree(c, id, namespace, snapshot.objects, depth+1)
+				app.postgresSchemaObjectTree(id, namespace, snapshot.objects, depth+1)
 				return
 			}
 			if profile.Driver == preferences.DriverMySQL {
-				app.mysqlObjectTree(c, id, namespace, snapshot.objects, depth+1)
+				app.mysqlObjectTree(id, namespace, snapshot.objects, depth+1)
 				return
 			}
 			if profile.Driver == preferences.DriverSQLite {
-				app.sqliteObjectTree(c, id, namespace, snapshot.objects, depth+1)
+				app.sqliteObjectTree(id, namespace, snapshot.objects, depth+1)
 				return
 			}
 			for _, object := range snapshot.objects {
@@ -222,13 +227,13 @@ func (app *workbench) profileSQLNamespaces(c *ui.Context, profile preferences.Co
 					continue
 				}
 				object := object
-				app.sqlObjectTreeItem(c, id, object, depth+1)
+				app.sqlObjectTreeItem(id, object, depth+1)
 			}
 		}).ContextMenu(func(menu *ui.Menu) {
 			app.schemaContextMenu(menu, id, connection.Driver(profile.Driver), namespace)
 		})
-		item = connectionTreeDecorations(c, item, "", "schema", depth, false, false)
-		if item.Clicked() {
+		item = connectionTreeDecorations(item, "", "schema", depth, false, false)
+		item.OnClick(func() {
 			*open = true
 			if app.activateLiveConnectionForWorkspace(id) {
 				app.openConnectionView(id)
@@ -236,28 +241,30 @@ func (app *workbench) profileSQLNamespaces(c *ui.Context, profile preferences.Co
 			if app.store != nil && namespace != app.sqlNamespace {
 				app.switchSQLNamespace(namespace)
 			}
-		}
+			app.refreshUI()
+		})
 	}
 	switch profile.Driver {
 	case preferences.DriverPostgreSQL:
-		app.postgresGlobalObjectTree(c, id, snapshot.namespace, snapshot.objects, depth)
-		app.sqlUsersTreeItem(c, id, connection.DriverPostgreSQL, snapshot.namespace, depth)
+		app.postgresGlobalObjectTree(id, snapshot.namespace, snapshot.objects, depth)
+		app.sqlUsersTreeItem(id, connection.DriverPostgreSQL, snapshot.namespace, depth)
 	case preferences.DriverMySQL:
-		app.sqlUsersTreeItem(c, id, connection.DriverMySQL, snapshot.namespace, depth)
+		app.sqlUsersTreeItem(id, connection.DriverMySQL, snapshot.namespace, depth)
 	}
 	if snapshot.objectsError != "" {
-		ui.Text(c, app.localized("加载数据库对象失败：")+snapshot.objectsError).PaddingStart(18).TextColor(c.Theme().Warning)
+		ui.Text(app.localized("加载数据库对象失败：")+snapshot.objectsError).Style(s.PaddingStart(18), s.TextColor(s.Palette.Warning))
 	}
 	if snapshot.objectsHasMore {
 		if live, ok := app.liveConnections[id]; ok && live.treeLoading {
-			app.connectionTreeLoadingStatus(c, "正在加载更多数据库对象…")
+			app.connectionTreeLoadingStatus("正在加载更多数据库对象…")
 		} else {
-			item := ui.TreeItem(c, treeIconPlaceholder+app.localized("加载更多数据库对象"), nil, nil)
-			item = connectionTreeDecorations(c, item, "", "", depth, false, false)
+			item := app.treeItem(treeIconPlaceholder+app.localized("加载更多数据库对象"), nil, nil)
+			item = connectionTreeDecorations(item, "", "", depth, false, false)
 			item.Disabled(app.busy || app.exporting || app.dialogOpen)
-			if item.Clicked() {
+			item.OnClick(func() {
 				app.loadMoreProfileSQLObjects(id)
-			}
+				app.refreshUI()
+			})
 		}
 	}
 }
@@ -310,7 +317,7 @@ func (app *workbench) ensureProfileTreeSnapshot(profile preferences.ConnectionPr
 		case connection.Configuration:
 			// etcd resources are navigated in their dedicated workspace.
 		}
-		app.window.Update(func() {
+		app.updateUI(func() {
 			live, exists := app.liveConnections[id]
 			if !exists || live.connection != conn {
 				return
@@ -353,7 +360,7 @@ func (app *workbench) loadMoreProfileSQLObjects(connectionID string) {
 	go func() {
 		defer cancel()
 		page, err := store.Objects(ctx, afterSchema, afterType, afterName, sqliteObjectPageSize)
-		app.window.Update(func() {
+		app.updateUI(func() {
 			current, exists := app.liveConnections[connectionID]
 			if !exists || current.connection != live.connection {
 				return
@@ -399,7 +406,7 @@ func (app *workbench) ensureProfileTreeConnection(profile preferences.Connection
 			_ = conn.Close()
 			conn = nil
 		}
-		app.window.Update(func() {
+		app.updateUI(func() {
 			delete(app.treeConnectionLoading, profile.ID)
 			if err != nil {
 				if app.treeConnectionErrors == nil {
@@ -555,7 +562,8 @@ func (app *workbench) activeConnectionTreeLabel() string {
 
 const treeIconPlaceholder = "\u2002\u2002\u2002\u2002"
 
-func connectionTreeDecorations(c *ui.Context, item ui.Element, driver, iconName string, depth int, favorite, active bool) ui.Element {
+func connectionTreeDecorations(item ui.Element, driver, iconName string, depth int, favorite, active bool) ui.Element {
+	c := ui.Current()
 	theme := c.Theme()
 	icon, color, hasIcon := databaseicons.Icon(driver)
 	if iconName != "" {
@@ -570,7 +578,7 @@ func connectionTreeDecorations(c *ui.Context, item ui.Element, driver, iconName 
 	dotSize := theme.Space(1.5)
 	return item.DrawOver(func(p *ui.Painter, r ui.Rect) {
 		if item.FocusVisible() {
-			p.FocusRing(r, [4]float32{theme.Radius, theme.Radius, theme.Radius, theme.Radius})
+			p.FocusRing(r, theme.Radius)
 		}
 		if hasIcon {
 			p.Icon(icon, ui.Rect{
@@ -586,7 +594,7 @@ func connectionTreeDecorations(c *ui.Context, item ui.Element, driver, iconName 
 				Y: r.Y + (r.H-dotSize)/2,
 				W: dotSize,
 				H: dotSize,
-			}, theme.Success, dotSize/2)
+			}, s.Palette.Success, dotSize/2)
 		}
 	})
 }

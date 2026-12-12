@@ -111,6 +111,7 @@ func (app *workbench) ensureRedisTTLRefresh() {
 			if app.activeQuery != nil && app.activeQuery.redisView && app.activeQuery.redisConnectionID == app.openedConnectionID {
 				app.ensureRedisTTLRefresh()
 			}
+			app.refreshUI()
 		})
 	})
 }

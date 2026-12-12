@@ -164,3 +164,62 @@ func TestChatAcceptsBaseURLAndFullEndpoint(t *testing.T) {
 		}
 	}
 }
+
+func TestOpenAICompatibleReportsSanitizedHTTPErrorDetail(t *testing.T) {
+	tests := []struct {
+		name           string
+		status         int
+		body           string
+		wantContains   string
+		wantNotContain string
+	}{
+		{
+			name:         "structured json error",
+			status:       http.StatusTooManyRequests,
+			body:         `{"error":{"message":"Rate limit reached for model","type":"rate_limit_error"}}`,
+			wantContains: "HTTP 429: rate_limit_error: Rate limit reached for model",
+		},
+		{
+			name:           "redacts echoed api key",
+			status:         http.StatusUnauthorized,
+			body:           `{"error":{"message":"Invalid key sk-secret-123456"}}`,
+			wantContains:   "Invalid key [redacted]",
+			wantNotContain: "sk-secret-123456",
+		},
+		{
+			name:         "ignores html error page",
+			status:       http.StatusBadGateway,
+			body:         "<!DOCTYPE html><html><body>502 Bad Gateway</body></html>",
+			wantContains: "AI provider returned HTTP 502",
+		},
+		{
+			name:         "plain text error",
+			status:       http.StatusBadRequest,
+			body:         "model not found",
+			wantContains: "HTTP 400: model not found",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			transport := roundTripFunc(func(request *http.Request) (*http.Response, error) {
+				return testHTTPResponse(request, tc.status, nil, tc.body), nil
+			})
+			provider := OpenAICompatible{
+				Endpoint: "https://provider.example/v1/chat/completions",
+				Model:    "model",
+				APIKey:   []byte("sk-secret-123456"),
+				Client:   &http.Client{Transport: transport},
+			}
+			err := provider.Stream(context.Background(), []Message{{Role: "user", Content: "hello"}}, nil)
+			if err == nil {
+				t.Fatalf("expected error for HTTP %d", tc.status)
+			}
+			if !strings.Contains(err.Error(), tc.wantContains) {
+				t.Fatalf("error = %q, want substring %q", err.Error(), tc.wantContains)
+			}
+			if tc.wantNotContain != "" && strings.Contains(err.Error(), tc.wantNotContain) {
+				t.Fatalf("error = %q leaked %q", err.Error(), tc.wantNotContain)
+			}
+		})
+	}
+}

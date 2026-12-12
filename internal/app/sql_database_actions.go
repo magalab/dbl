@@ -73,7 +73,7 @@ func (app *workbench) executeSQLDatabaseCreate(connectionID string, driver conne
 	go func() {
 		_, err := executor.ExecStatement(ctx, statement)
 		cancel()
-		app.window.Update(func() {
+		app.updateUI(func() {
 			app.busy = false
 			if app.store != store || app.openedConnectionID != connectionID || app.openedDriver != driver {
 				app.status = app.localized("连接已变化，数据库创建结果未关联当前连接。")

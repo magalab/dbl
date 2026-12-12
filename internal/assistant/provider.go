@@ -87,6 +87,10 @@ func (provider OpenAICompatible) Stream(ctx context.Context, messages []Message,
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		detail := extractProviderErrorDetail(resp.Body, provider.APIKey)
+		if detail != "" {
+			return fmt.Errorf("AI provider returned HTTP %d: %s", resp.StatusCode, detail)
+		}
 		return fmt.Errorf("AI provider returned HTTP %d", resp.StatusCode)
 	}
 	scanner := bufio.NewScanner(io.LimitReader(resp.Body, maxResponseBytes+1))
@@ -143,4 +147,54 @@ func (provider OpenAICompatible) Stream(ctx context.Context, messages []Message,
 		return errors.New("AI provider returned no response content")
 	}
 	return nil
+}
+
+const (
+	maxErrorBodyBytes   = 4096
+	maxErrorDetailRunes = 240
+)
+
+func extractProviderErrorDetail(body io.Reader, apiKey []byte) string {
+	if body == nil {
+		return ""
+	}
+	raw, err := io.ReadAll(io.LimitReader(body, maxErrorBodyBytes))
+	if err != nil || len(bytes.TrimSpace(raw)) == 0 {
+		return ""
+	}
+	var message string
+	var structured struct {
+		Error struct {
+			Message string `json:"message"`
+			Type    string `json:"type"`
+			Code    any    `json:"code"`
+		} `json:"error"`
+		Message string `json:"message"`
+	}
+	if json.Unmarshal(raw, &structured) == nil {
+		message = strings.TrimSpace(structured.Error.Message)
+		if message == "" {
+			message = strings.TrimSpace(structured.Message)
+		}
+		if message != "" && structured.Error.Type != "" && !strings.Contains(strings.ToLower(message), strings.ToLower(structured.Error.Type)) {
+			message = structured.Error.Type + ": " + message
+		}
+	}
+	if message == "" {
+		text := strings.TrimSpace(string(raw))
+		lower := strings.ToLower(text)
+		if strings.HasPrefix(lower, "<!doctype html") || strings.HasPrefix(lower, "<html") {
+			return ""
+		}
+		message = text
+	}
+	if len(apiKey) > 0 {
+		message = strings.ReplaceAll(message, string(apiKey), "[redacted]")
+	}
+	message = strings.Join(strings.Fields(message), " ")
+	runes := []rune(message)
+	if len(runes) > maxErrorDetailRunes {
+		message = string(runes[:maxErrorDetailRunes]) + "…"
+	}
+	return message
 }

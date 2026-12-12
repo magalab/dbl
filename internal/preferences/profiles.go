@@ -122,16 +122,8 @@ func normalizeConnectionProfile(profile ConnectionProfile) (ConnectionProfile, e
 		if profile.Driver != DriverMongoDB && profile.AuthSource != "" {
 			return ConnectionProfile{}, errors.New("non-MongoDB profile contains an authentication database")
 		}
-		if profile.TLSCertRef != "" || profile.TLSKeyRef != "" {
-			if profile.Driver != DriverEtcd {
-				return ConnectionProfile{}, errors.New("client certificate settings are supported only for etcd profiles")
-			}
-		}
-		if profile.TLSCAPath != "" && profile.Driver != DriverEtcd && profile.Driver != DriverPostgreSQL && profile.Driver != DriverMySQL && profile.Driver != DriverMongoDB {
-			return ConnectionProfile{}, errors.New("custom CA certificates are supported only for PostgreSQL, MySQL, MongoDB, and etcd profiles")
-		}
-		if profile.Driver == DriverEtcd && ((profile.TLSCertRef == "") != (profile.TLSKeyRef == "")) {
-			return ConnectionProfile{}, errors.New("etcd client certificate and key must be configured together")
+		if (profile.TLSCertRef == "") != (profile.TLSKeyRef == "") {
+			return ConnectionProfile{}, errors.New("client certificate and key must be configured together")
 		}
 		if profile.Driver == DriverMongoDB && strings.Contains(profile.Host, ",") {
 			return ConnectionProfile{}, errors.New("MongoDB profile supports one host per connection")

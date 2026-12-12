@@ -6,42 +6,44 @@ import (
 
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/magalab/dbl/internal/connection"
 )
 
-func (app *workbench) dataEditToolbar(c *ui.Context, workspace *queryWorkspace) {
+func (app *workbench) dataEditToolbar(workspace *queryWorkspace) {
 	editable := app.canEditDataWorkspace(workspace)
 	if workspace.dataCellEditing {
-		isNull := workspace.dataEditNull
-		null := ui.Checkbox(c, &isNull, app.localized("NULL"))
+		isNull := ui.NewSignal(workspace.dataEditNull)
+		null := ui.Checkbox(isNull, app.localized("NULL"))
 		null.Disabled(!editable)
-		if null.Changed() {
-			workspace.dataEditNull = isNull
-		}
-		apply := iconPrimaryButton(c, app.localized("应用单元格修改"), actionIcons["check"])
-		apply.Size(32, 32).Padding(5)
+		null.OnChange(func() {
+			workspace.dataEditNull = isNull.Peek()
+			app.refreshUI()
+		})
+		apply := iconPrimaryButton(app.localized("应用单元格修改"), actionIcons["check"]).Style(s.Width(32), s.Height(32), s.Padding(5))
 		apply.Disabled(!editable)
-		if apply.Clicked() {
+		apply.OnClick(func() {
 			app.applyDataCellEdit(workspace)
-		}
-		cancel := iconButton(c, app.localized("取消单元格修改"), actionIcons["close"])
-		cancel.Size(32, 32).Padding(5).Tooltip(app.localized("按 Esc 取消单元格编辑"))
-		if cancel.Clicked() {
+			app.refreshUI()
+		})
+		cancel := iconButton(app.localized("取消单元格修改"), actionIcons["close"]).Style(s.Width(32), s.Height(32), s.Padding(5)).Tooltip(app.localized("按 Esc 取消单元格编辑"))
+		cancel.OnClick(func() {
 			app.cancelDataCellEdit(workspace)
-		}
+			app.refreshUI()
+		})
 	}
-	add := iconButton(c, app.localized("新增行"), actionIcons["add"])
-	add.Size(32, 32).Padding(5)
+	add := iconButton(app.localized("新增行"), actionIcons["add"]).Style(s.Width(32), s.Height(32), s.Padding(5))
 	add.Disabled(!editable || !dataWorkspaceColumnsReady(workspace) || workspace.dataInsertEditing || len(workspace.dataChanges) >= connection.MaxTableChangeBatch)
-	if add.Clicked() {
+	add.OnClick(func() {
 		workspace.dataInsertEditing = true
 		workspace.dataInsertDraft = make(map[int]string)
 		workspace.dataInsertIncluded = make(map[int]bool)
 		workspace.dataInsertNull = make(map[int]bool)
 		workspace.dataPage = workspace.resultWindow.Len() / resultWorkspacePageSize(workspace)
 		workspace.dataSelectedRow = -1
-	}
+		app.refreshUI()
+	})
 	selectedSourceRow, selectedValues, hasSelection := app.selectedDataRow(workspace)
 	selectedChange := (*dataRowChange)(nil)
 	if hasSelection {
@@ -53,31 +55,30 @@ func (app *workbench) dataEditToolbar(c *ui.Context, workspace *queryWorkspace) 
 		deleteLabel = "取消标记删除"
 		deleteIcon = actionIcons["undo"]
 	}
-	deleteRow := iconButton(c, app.localized(deleteLabel), deleteIcon)
-	deleteRow.Size(32, 32).Padding(5).TextColor(c.Theme().Danger)
+	deleteRow := iconButton(app.localized(deleteLabel), deleteIcon).Style(s.Width(32), s.Height(32), s.Padding(5), s.TextColor(s.Palette.Danger))
 	deleteRow.Tooltip(app.localized(deleteLabel))
 	deleteRow.Disabled(!editable || !hasSelection || !dataRowHasPrimaryKeyValues(workspace, selectedValues) || (len(workspace.dataChanges) >= connection.MaxTableChangeBatch && selectedChange == nil))
-	if deleteRow.Clicked() {
+	deleteRow.OnClick(func() {
 		if selectedChange != nil && selectedChange.kind == connection.DeleteRow {
 			app.unstageDeleteDataRow(workspace, selectedSourceRow)
 		} else {
 			app.stageDeleteDataRow(workspace, selectedSourceRow)
 		}
-	}
+		app.refreshUI()
+	})
 	if count := len(workspace.dataChanges); count > 0 {
-		ui.Spacer(c)
+		ui.Spacer()
 		saveLabel := fmt.Sprintf(app.localized("提交修改 (%d)"), count)
-		save := iconPrimaryButton(c, saveLabel, actionIcons["save"])
-		save.Size(32, 32).Padding(5)
+		save := iconPrimaryButton(saveLabel, actionIcons["save"]).Style(s.Width(32), s.Height(32), s.Padding(5))
 		save.Disabled(!editable)
-		if save.Clicked() {
+		save.OnClick(func() {
 			app.saveDataWorkspaceChanges(workspace)
-		}
-		ui.Text(c, dataSaveShortcutLabel()).TextColor(c.Theme().TextMuted).Tooltip(app.localized("快捷键保存"))
-		discard := iconButton(c, app.localized("回滚"), actionIcons["undo"])
-		discard.Size(32, 32).Padding(5).Tooltip(app.localized("撤销所有尚未提交的修改"))
+			app.refreshUI()
+		})
+		ui.Text(dataSaveShortcutLabel()).Style(s.TextColor(s.Palette.TextMuted)).Tooltip(app.localized("快捷键保存"))
+		discard := iconButton(app.localized("回滚"), actionIcons["undo"]).Style(s.Width(32), s.Height(32), s.Padding(5)).Tooltip(app.localized("撤销所有尚未提交的修改"))
 		discard.Disabled(app.busy || app.dialogOpen || app.exporting)
-		if discard.Clicked() {
+		discard.OnClick(func() {
 			workspace.dataChanges = nil
 			workspace.dataCellEditing = false
 			workspace.dataEditOriginal = nil
@@ -86,31 +87,32 @@ func (app *workbench) dataEditToolbar(c *ui.Context, workspace *queryWorkspace) 
 			workspace.dataInsertIncluded = nil
 			workspace.dataInsertNull = nil
 			app.status = app.localized("已丢弃待提交的数据修改。")
-		}
+			app.refreshUI()
+		})
 	}
 }
 
-func (app *workbench) dataInsertToolbar(c *ui.Context, workspace *queryWorkspace) {
+func (app *workbench) dataInsertToolbar(workspace *queryWorkspace) {
 	if workspace == nil || !workspace.dataInsertEditing {
 		return
 	}
-	ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Spacer(c)
-		stage := iconPrimaryButton(c, app.localized("加入待提交修改"), actionIcons["check"])
-		stage.Size(32, 32).Padding(5)
+	ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
+		ui.Spacer()
+		stage := iconPrimaryButton(app.localized("加入待提交修改"), actionIcons["check"]).Style(s.Width(32), s.Height(32), s.Padding(5))
 		stage.Disabled(!app.canEditDataWorkspace(workspace) || len(workspace.dataChanges) >= connection.MaxTableChangeBatch)
-		if stage.Clicked() {
+		stage.OnClick(func() {
 			app.stageDataInsert(workspace)
-		}
-		ui.Text(c, dataSaveShortcutLabel()).TextColor(c.Theme().TextMuted).Tooltip(app.localized("快捷键保存"))
-		cancel := iconButton(c, app.localized("取消新增行"), actionIcons["close"])
-		cancel.Size(32, 32).Padding(5)
-		if cancel.Clicked() {
+			app.refreshUI()
+		})
+		ui.Text(dataSaveShortcutLabel()).Style(s.TextColor(s.Palette.TextMuted)).Tooltip(app.localized("快捷键保存"))
+		cancel := iconButton(app.localized("取消新增行"), actionIcons["close"]).Style(s.Width(32), s.Height(32), s.Padding(5))
+		cancel.OnClick(func() {
 			workspace.dataInsertEditing = false
 			workspace.dataInsertDraft = nil
 			workspace.dataInsertIncluded = nil
 			workspace.dataInsertNull = nil
-		}
+			app.refreshUI()
+		})
 	})
 }
 
@@ -121,19 +123,19 @@ func dataSaveShortcutLabel() string {
 	return "Ctrl+S"
 }
 
-func (app *workbench) dataInsertCell(c *ui.Context, workspace *queryWorkspace, tableColumn int) {
+func (app *workbench) dataInsertCell(workspace *queryWorkspace, tableColumn int) {
 	if tableColumn == 0 {
-		ui.Text(c, app.localized("新行")).SingleLine().Padding(0, 8).Grow(1).TextAlign(ui.Center).TextColor(c.Theme().TextMuted)
+		ui.Text(app.localized("新行")).Style(s.SingleLine(true), s.Padding(0, 8), s.Grow(1), s.TextAlign(s.Center), s.TextColor(s.Palette.TextMuted))
 		return
 	}
 	columnIndex := tableColumn - 1
 	if columnIndex < 0 || columnIndex >= len(dataWorkspaceResultColumns(workspace)) {
-		ui.Text(c, "—").SingleLine()
+		ui.Text("—").Style(s.SingleLine(true))
 		return
 	}
 	column, ok := dataColumnInfoForResult(workspace, columnIndex)
 	if !ok || !dataColumnEditable(column) {
-		ui.Text(c, app.localized("自动生成")).SingleLine().TextColor(c.Theme().TextMuted)
+		ui.Text(app.localized("自动生成")).Style(s.SingleLine(true), s.TextColor(s.Palette.TextMuted))
 		return
 	}
 	draftIndex := -1
@@ -144,52 +146,57 @@ func (app *workbench) dataInsertCell(c *ui.Context, workspace *queryWorkspace, t
 		}
 	}
 	if draftIndex < 0 {
-		ui.Text(c, app.localized("不可编辑")).SingleLine().TextColor(c.Theme().TextMuted)
+		ui.Text(app.localized("不可编辑")).Style(s.SingleLine(true), s.TextColor(s.Palette.TextMuted))
 		return
 	}
 	if workspace.dataInsertNull[draftIndex] {
-		setValue := ui.Button(c, "NULL").Tooltip(app.localized("点击改回默认值；右键可选择单元格状态"))
+		setValue := ui.Button("NULL").Tooltip(app.localized("点击改回默认值；右键可选择单元格状态"))
 		setValue.Disabled(!app.canEditDataWorkspace(workspace))
-		if setValue.Clicked() {
+		setValue.OnClick(func() {
+			defer app.refreshUI()
 			workspace.dataInsertNull[draftIndex] = false
 			workspace.dataInsertIncluded[draftIndex] = false
-		}
+		})
 		setValue.ContextMenu(func(menu *ui.Menu) {
-			if menu.Item(app.localized("使用数据库默认值")).Chosen() {
+			menu.Item(app.localized("使用数据库默认值")).OnClick(func() {
+				defer app.refreshUI()
 				workspace.dataInsertNull[draftIndex] = false
 				workspace.dataInsertIncluded[draftIndex] = false
-			}
+			})
 		})
 		return
 	}
-	value := workspace.dataInsertDraft[draftIndex]
-	input := ui.TextInput(c, &value).Placeholder(app.localized("默认值")).Label(column.Name)
+	value := ui.NewSignal(workspace.dataInsertDraft[draftIndex])
+	input := ui.TextInput(value).Placeholder(app.localized("默认值")).Label(column.Name)
 	input.Disabled(!app.canEditDataWorkspace(workspace))
-	if input.Changed() {
-		workspace.dataInsertDraft[draftIndex] = value
+	input.OnChange(func() {
+		workspace.dataInsertDraft[draftIndex] = value.Peek()
 		workspace.dataInsertIncluded[draftIndex] = true
 		workspace.dataInsertNull[draftIndex] = false
-	}
+	})
 	input.ContextMenu(func(menu *ui.Menu) {
-		if menu.Item(app.localized("写入 NULL")).Disabled(!app.canEditDataWorkspace(workspace)).Chosen() {
+		menu.Item(app.localized("写入 NULL")).Disabled(!app.canEditDataWorkspace(workspace)).OnClick(func() {
+			defer app.refreshUI()
 			workspace.dataInsertDraft[draftIndex] = ""
 			workspace.dataInsertIncluded[draftIndex] = true
 			workspace.dataInsertNull[draftIndex] = true
-		}
-		if menu.Item(app.localized("使用数据库默认值")).Chosen() {
+		})
+		menu.Item(app.localized("使用数据库默认值")).OnClick(func() {
+			defer app.refreshUI()
 			workspace.dataInsertDraft[draftIndex] = ""
 			workspace.dataInsertIncluded[draftIndex] = false
 			workspace.dataInsertNull[draftIndex] = false
-		}
+		})
 	})
 }
 
-func (app *workbench) dataChangesPanel(c *ui.Context, workspace *queryWorkspace) {
+func (app *workbench) dataChangesPanel(workspace *queryWorkspace) {
+	c := ui.Current()
 	if workspace == nil || len(workspace.dataChanges) == 0 {
 		return
 	}
-	ui.Column(c).FillWidth().Padding(8, 12).Gap(4).Background(c.Theme().Surface).Border(1, c.Theme().Border).Radius(c.Theme().Radius).Children(func() {
-		ui.Text(c, app.localized("待提交的行修改")).Bold()
+	ui.Column().Style(s.Width(s.Fill), s.Padding(8, 12), s.Gap(4), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(c.Theme().Radius)).Children(func() {
+		ui.Text(app.localized("待提交的行修改")).Style(s.FontWeight(s.Bold))
 		visible := workspace.dataChanges
 		if len(visible) > 8 {
 			visible = visible[:8]
@@ -224,23 +231,24 @@ func (app *workbench) dataChangesPanel(c *ui.Context, workspace *queryWorkspace)
 			if detail == "" && change.kind == connection.InsertRow {
 				detail = app.localized("使用数据库默认值")
 			}
-			ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, label).SingleLine()
-				ui.Text(c, detail).TextColor(c.Theme().TextMuted).SingleLine().Grow(1)
-				undo := ui.Button(c, app.localized("取消本项修改"))
+			ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
+				ui.Text(label).Style(s.SingleLine(true))
+				ui.Text(detail).Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.Grow(1))
+				undo := ui.Button(app.localized("取消本项修改"))
 				undo.Disabled(app.busy || app.exporting || app.dialogOpen)
-				if undo.Clicked() {
+				undo.OnClick(func() {
+					defer app.refreshUI()
 					if change.kind == connection.DeleteRow && len(change.deletedRowValues) > 0 {
 						app.unstageDeleteDataRow(workspace, change.sourceRow)
 					} else {
 						workspace.dataChanges = append(workspace.dataChanges[:index], workspace.dataChanges[index+1:]...)
 						app.status = app.localized("已取消一项待提交修改。")
 					}
-				}
+				})
 			})
 		}
 		if remaining := len(workspace.dataChanges) - len(visible); remaining > 0 {
-			ui.Text(c, fmt.Sprintf(app.localized("另有 %d 项修改未展开。"), remaining)).TextColor(c.Theme().TextMuted)
+			ui.Textf(app.localized("另有 %d 项修改未展开。"), remaining).Style(s.TextColor(s.Palette.TextMuted))
 		}
 	})
 }

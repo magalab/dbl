@@ -101,7 +101,7 @@ func (app *workbench) refreshPostgresRoles(workspace *queryWorkspace) {
 				})
 			}
 		}
-		app.window.Update(func() {
+		app.updateUI(func() {
 			if !workspace.postgresRoleManager {
 				return
 			}
@@ -219,7 +219,7 @@ func (app *workbench) loadPostgresRoleDetails(workspace *queryWorkspace) {
 				details = append(details, sqlAdminValueText(row[0]))
 			}
 		}
-		app.window.Update(func() {
+		app.updateUI(func() {
 			if !workspace.postgresRoleManager {
 				return
 			}
@@ -332,7 +332,7 @@ func (app *workbench) runPostgresRoleMutation(workspace *queryWorkspace, stateme
 		go func() {
 			defer cancel()
 			_, err := executor.ExecStatement(ctx, statement)
-			app.window.Update(func() {
+			app.updateUI(func() {
 				app.busy = false
 				if app.store != store || app.openedConnectionID != workspace.queryConnectionID {
 					return

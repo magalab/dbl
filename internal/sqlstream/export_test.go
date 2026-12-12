@@ -150,3 +150,39 @@ func TestWriteExportReturnsReaderError(t *testing.T) {
 type errorReader struct{}
 
 func (errorReader) NextBatch(int) ([][]any, bool, error) { return nil, false, io.EOF }
+
+func TestWriteMarkdownAndSQLInsert(t *testing.T) {
+	cols := []Column{{Name: "id"}, {Name: "note", DatabaseType: "TEXT"}}
+	rows := [][]any{
+		{int64(1), "a|b\nc"},
+		{int64(2), nil},
+		{int64(3), "O'Brien"},
+	}
+	var md bytes.Buffer
+	count, err := WriteMarkdown(&md, cols, &SliceReader{Rows: rows})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if count != 3 {
+		t.Fatalf("markdown count = %d, want 3", count)
+	}
+	wantMD := "| id | note |\n| --- | --- |\n| 1 | a\\|b<br>c |\n| 2 | NULL |\n| 3 | O'Brien |\n"
+	if md.String() != wantMD {
+		t.Fatalf("markdown =\n%s\nwant:\n%s", md.String(), wantMD)
+	}
+
+	var sqlBuf bytes.Buffer
+	count, err = WriteSQLInsert(&sqlBuf, "users", cols, &SliceReader{Rows: rows})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if count != 3 {
+		t.Fatalf("sql insert count = %d, want 3", count)
+	}
+	wantSQL := "INSERT INTO \"users\" (\"id\", \"note\") VALUES (1, 'a|b\nc');\n" +
+		"INSERT INTO \"users\" (\"id\", \"note\") VALUES (2, NULL);\n" +
+		"INSERT INTO \"users\" (\"id\", \"note\") VALUES (3, 'O''Brien');\n"
+	if sqlBuf.String() != wantSQL {
+		t.Fatalf("sql =\n%s\nwant:\n%s", sqlBuf.String(), wantSQL)
+	}
+}

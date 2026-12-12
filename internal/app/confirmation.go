@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
 	"github.com/magalab/dbl/internal/credentials"
@@ -37,97 +38,104 @@ func (app *workbench) resolveConfirmation(choice int) {
 	}
 }
 
-func (app *workbench) confirmationModal(c *ui.Context) {
-	if app.confirmation == nil {
-		return
-	}
-	request := app.confirmation
-	dialogWidth := float32(480)
-	if len(request.fields) > 0 || len(request.detail) > 600 {
-		dialogWidth = 600
-	}
-	if ui.Modal(c, &app.confirmationOpen, func() {
-		ui.Column(c).Width(dialogWidth).MaxWidthPercent(90).Padding(18).Gap(12).
-			Background(c.Theme().Surface).Border(1, c.Theme().Border).Radius(c.Theme().Radius + 4).
+func (app *workbench) confirmationModal() {
+	c := ui.Current()
+	app.dialog(&app.confirmationOpen, func() {
+		app.resolveConfirmation(0)
+	}, func(_ ui.Element) {
+		if app.confirmation == nil {
+			return
+		}
+		request := app.confirmation
+		dialogWidth := float32(480)
+		if len(request.fields) > 0 || len(request.detail) > 600 {
+			dialogWidth = 600
+		}
+		ui.Column().Style(s.Width(dialogWidth), s.MaxWidth(s.Percent(90)), s.Padding(18), s.Gap(12), s.Background(s.Palette.
+			Surface), s.BorderWidth(1), s.BorderColor(s.Palette.
+			Border), s.Radius(c.Theme().Radius+4)).
 			Children(func() {
-				ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+				ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
 					if icon, color, ok := databaseicons.Icon(request.driver); ok {
 						driverLabel := welcomeDriverLabel(request.driver)
-						ui.Icon(c, icon).Size(20, 20).Shrink(0).TextColor(color).Label(driverLabel).Tooltip(driverLabel)
+						ui.Icon(icon).Style(s.Width(20), s.Height(20), s.NoShrink(true), s.TextColor(color)).Label(driverLabel).Tooltip(driverLabel)
 					}
-					ui.Text(c, app.localized(request.title)).Bold().Role(ui.RoleHeading).Level(2).Grow(1)
-					if len(request.fields) > 0 && iconButton(c, app.localized("关闭"), actionIcons["close"]).BorderWidth(0).Clicked() {
-						app.resolveConfirmation(0)
+					ui.Text(app.localized(request.title)).Style(s.FontWeight(s.Bold), s.Grow(1)).Role(ui.RoleHeading).Level(2)
+					if len(request.fields) > 0 {
+						iconButton(app.localized("关闭"), actionIcons["close"]).Style(s.BorderWidth(0)).OnClick(func() {
+							app.resolveConfirmation(0)
+							app.refreshUI()
+						})
 					}
 				})
-				ui.Text(c, app.localized(request.message))
+				ui.Text(app.localized(request.message))
 				if len(request.fields) > 0 {
-					ui.Scroll(c).MaxHeight(300).Children(func() {
-						ui.Column(c).FillWidth().Gap(8).Children(func() {
+					ui.ScrollView().Style(s.MaxHeight(300)).Children(func() {
+						ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
 							for _, field := range request.fields {
 								if field.label == "DSN" && request.passwordRef != "" && dsnSupportsPassword(request.driver) {
-									app.connectionDSNField(c, field, request)
+									app.connectionDSNField(field, request)
 								} else {
-									app.connectionOverviewField(c, field)
+									app.connectionOverviewField(field)
 								}
 							}
 							if request.passwordRef != "" && !dsnSupportsPassword(request.driver) {
-								app.instancePasswordRow(c, request)
+								app.instancePasswordRow(request)
 							}
 						})
 					})
 				}
 				if request.detail != "" {
-					ui.Scroll(c).MaxHeight(160).MinHeight(0).Children(func() {
-						ui.Text(c, request.detail).Selectable()
+					ui.ScrollView().Style(s.MaxHeight(160), s.MinHeight(0)).Children(func() {
+						ui.Text(request.detail).Selectable()
 					})
 				}
 				if len(request.fields) == 0 {
-					ui.Row(c).Gap(8).Children(func() {
+					ui.Row().Style(s.Gap(8)).Children(func() {
 						for index, label := range request.buttons {
+							idx := index
 							var button ui.Element
-							if index == request.primary {
-								button = ui.PrimaryButton(c, app.localized(label))
+							if idx == request.primary {
+								button = ui.PrimaryButton(app.localized(label))
 							} else {
-								button = ui.Button(c, app.localized(label))
+								button = ui.Button(app.localized(label))
 							}
-							if button.Clicked() {
-								app.resolveConfirmation(index)
-							}
+							button.OnClick(func() {
+								app.resolveConfirmation(idx)
+								app.refreshUI()
+							})
 						}
 					})
 				}
 			})
-	}).Dismissed() {
-		app.resolveConfirmation(0)
-	}
-}
-
-func (app *workbench) instancePasswordRow(c *ui.Context, request *appConfirmation) {
-	label := app.localized("密码")
-	row := ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Role(ui.RoleGroup).Label(label)
-	row.Children(func() {
-		ui.Icon(c, treeItemIcons["key"]).Size(18, 18).Shrink(0).TextColor(c.Theme().TextMuted).Tooltip(label)
-		ui.Text(c, instancePasswordDisplay(request)).Grow(1).MinWidth(0)
-		app.instancePasswordActions(c, request)
 	})
-	app.instancePasswordError(c, request)
 }
 
-func (app *workbench) connectionDSNField(c *ui.Context, field overviewField, request *appConfirmation) {
-	label := app.localized(field.label)
-	row := ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Role(ui.RoleGroup).Label(label)
+func (app *workbench) instancePasswordRow(request *appConfirmation) {
+	label := app.localized("密码")
+	row := ui.Row().Style(s.Width(s.Fill), s.Gap(10), s.Align(s.Center)).Role(ui.RoleGroup).Label(label)
 	row.Children(func() {
-		ui.Icon(c, actionIcons[field.icon]).Size(18, 18).Shrink(0).TextColor(c.Theme().TextMuted).Tooltip(label)
+		ui.Icon(treeItemIcons["key"]).Style(s.Width(18), s.Height(18), s.NoShrink(true), s.TextColor(s.Palette.TextMuted)).Tooltip(label)
+		ui.Text(instancePasswordDisplay(request)).Style(s.Grow(1), s.MinWidth(0))
+		app.instancePasswordActions(request)
+	})
+	app.instancePasswordError(request)
+}
+
+func (app *workbench) connectionDSNField(field overviewField, request *appConfirmation) {
+	label := app.localized(field.label)
+	row := ui.Row().Style(s.Width(s.Fill), s.Gap(10), s.Align(s.Center)).Role(ui.RoleGroup).Label(label)
+	row.Children(func() {
+		ui.Icon(actionIcons[field.icon]).Style(s.Width(18), s.Height(18), s.NoShrink(true), s.TextColor(s.Palette.TextMuted)).Tooltip(label)
 		password := []byte("********")
 		if request.password != nil {
 			password = request.password
 		}
-		ui.Text(c, dsnWithPassword(request.driver, field.value, password)).Grow(1).MinWidth(0).Selectable()
-		app.instancePasswordVisibility(c, request)
-		app.copyInstanceDSNButton(c, row, field, request)
+		ui.Text(dsnWithPassword(request.driver, field.value, password)).Style(s.Grow(1), s.MinWidth(0)).Selectable()
+		app.instancePasswordVisibility(request)
+		app.copyInstanceDSNButton(row, field, request)
 	})
-	app.instancePasswordError(c, request)
+	app.instancePasswordError(request)
 }
 
 func instancePasswordDisplay(request *appConfirmation) string {
@@ -137,106 +145,107 @@ func instancePasswordDisplay(request *appConfirmation) string {
 	return string(request.password)
 }
 
-func (app *workbench) instancePasswordActions(c *ui.Context, request *appConfirmation) {
-	app.instancePasswordVisibility(c, request)
+func (app *workbench) instancePasswordActions(request *appConfirmation) {
+	c := ui.Current()
+	app.instancePasswordVisibility(request)
 	copyLabel, copyIcon := "复制%s", "copy"
 	remaining := request.passwordCopiedUntil.Sub(c.Now())
 	if remaining > 0 {
 		copyLabel, copyIcon = "已复制%s", "check"
-		c.After(remaining)
+		c.After(remaining, func() { app.refreshUI() })
 	}
-	copyButton := iconButton(c, fmt.Sprintf(app.localized(copyLabel), app.localized("密码")), actionIcons[copyIcon]).BorderWidth(0)
+	copyButton := iconButton(fmt.Sprintf(app.localized(copyLabel), app.localized("密码")), actionIcons[copyIcon]).Style(s.BorderWidth(0))
 	copyButton.Disabled(request.passwordLoading)
 	if remaining > 0 {
-		copyButton.TextColor(c.Theme().Success)
+		copyButton.Style(s.TextColor(s.Palette.Success))
 	}
-	if copyButton.Clicked() {
+	copyButton.OnClick(func() {
 		app.readInstancePassword(request, true)
-	}
+		app.refreshUI()
+	})
 }
 
-func (app *workbench) instancePasswordVisibility(c *ui.Context, request *appConfirmation) {
+func (app *workbench) instancePasswordVisibility(request *appConfirmation) {
 	visibility, visibilityIcon := "显示密码", "eye"
 	if request.password != nil {
 		visibility, visibilityIcon = "隐藏密码", "eyeOff"
 	}
-	toggle := iconButton(c, app.localized(visibility), actionIcons[visibilityIcon]).BorderWidth(0)
+	toggle := iconButton(app.localized(visibility), actionIcons[visibilityIcon]).Style(s.BorderWidth(0))
 	toggle.Disabled(request.passwordLoading)
-	if toggle.Clicked() {
+	toggle.OnClick(func() {
 		if request.password != nil {
 			clear(request.password)
 			request.password = nil
 		} else {
 			app.readInstancePassword(request, false)
 		}
-	}
+		app.refreshUI()
+	})
 }
 
-func (app *workbench) copyInstanceDSNButton(c *ui.Context, row ui.Element, field overviewField, request *appConfirmation) {
-	type feedback struct {
-		value string
-		until time.Time
-	}
-	state := ui.Local(row, "copyDSNFeedback", func() feedback { return feedback{} })
-	if state.value != field.value {
-		*state = feedback{value: field.value}
-	}
-	remaining := state.until.Sub(c.Now())
-	label, icon := "复制%s", "copy"
-	if remaining > 0 {
-		label, icon = "已复制%s", "check"
-		c.After(remaining)
-	}
-	button := iconButton(c, fmt.Sprintf(app.localized(label), app.localized(field.label)), actionIcons[icon]).BorderWidth(0)
-	button.Disabled(request.passwordLoading)
-	if remaining > 0 {
-		button.TextColor(c.Theme().Success)
-	}
-	if !button.Clicked() {
-		return
-	}
-	if request.password != nil {
-		if err := writeClipboardText(dsnWithPassword(request.driver, field.value, request.password)); err != nil {
-			request.passwordError = "复制失败"
-			state.until = time.Time{}
-			return
+func (app *workbench) copyInstanceDSNButton(_ ui.Element, field overviewField, request *appConfirmation) {
+	c := ui.Current()
+	copied := ui.NewSignal(false)
+	ui.Dynamic(func() {
+		isCopied := copied.Get()
+		label, icon := "复制%s", "copy"
+		if isCopied {
+			label, icon = "已复制%s", "check"
 		}
-		state.until = c.Now().Add(1500 * time.Millisecond)
-		c.After(1500 * time.Millisecond)
-		return
-	}
-	vault, window := app.vault, app.window
-	if vault == nil || window == nil {
-		request.passwordError = "读取已保存密码失败"
-		return
-	}
-	request.passwordError = ""
-	request.passwordLoading = true
-	ref := credentials.Reference(request.passwordRef)
-	go func() {
-		secret, err := vault.Load(ref)
-		window.Update(func() {
-			defer clear(secret)
-			if app.confirmation != request || app.shuttingDown {
+		button := iconButton(fmt.Sprintf(app.localized(label), app.localized(field.label)), actionIcons[icon]).Style(s.BorderWidth(0))
+		button.Disabled(request.passwordLoading)
+		if isCopied {
+			button.Style(s.TextColor(s.Palette.Success))
+		}
+		button.OnClick(func() {
+			if request.password != nil {
+				if err := writeClipboardText(dsnWithPassword(request.driver, field.value, request.password)); err != nil {
+					request.passwordError = "复制失败"
+					copied.Set(false)
+					app.refreshUI()
+					return
+				}
+				copied.Set(true)
+				c.After(1500*time.Millisecond, func() { copied.Set(false) })
 				return
 			}
-			request.passwordLoading = false
-			if err != nil {
+			vault, window := app.vault, app.window
+			if vault == nil || window == nil {
 				request.passwordError = "读取已保存密码失败"
+				app.refreshUI()
 				return
 			}
-			if err := writeClipboardText(dsnWithPassword(request.driver, field.value, secret)); err != nil {
-				request.passwordError = "复制失败"
-				return
-			}
-			state.until = time.Now().Add(1500 * time.Millisecond)
+			request.passwordError = ""
+			request.passwordLoading = true
+			app.refreshUI()
+			ref := credentials.Reference(request.passwordRef)
+			go func() {
+				secret, err := vault.Load(ref)
+				app.updateUI(func() {
+					defer clear(secret)
+					if app.confirmation != request || app.shuttingDown {
+						return
+					}
+					request.passwordLoading = false
+					if err != nil {
+						request.passwordError = "读取已保存密码失败"
+						return
+					}
+					if err := writeClipboardText(dsnWithPassword(request.driver, field.value, secret)); err != nil {
+						request.passwordError = "复制失败"
+						return
+					}
+					copied.Set(true)
+					c.After(1500*time.Millisecond, func() { copied.Set(false) })
+				})
+			}()
 		})
-	}()
+	})
 }
 
-func (app *workbench) instancePasswordError(c *ui.Context, request *appConfirmation) {
+func (app *workbench) instancePasswordError(request *appConfirmation) {
 	if request.passwordError != "" {
-		ui.Text(c, app.localized(request.passwordError)).TextColor(c.Theme().Danger).Role(ui.RoleStatus)
+		ui.Text(app.localized(request.passwordError)).Style(s.TextColor(s.Palette.Danger)).Role(ui.RoleStatus)
 	}
 }
 
@@ -254,7 +263,7 @@ func (app *workbench) readInstancePassword(request *appConfirmation, copyPasswor
 	request.passwordLoading = true
 	go func() {
 		secret, err := vault.Load(ref)
-		window.Update(func() {
+		app.updateUI(func() {
 			defer clear(secret)
 			if app.confirmation != request || app.shuttingDown {
 				return
@@ -281,33 +290,28 @@ func writeClipboardText(value string) error {
 	return mygo.Clipboard.Write(transfer.TextData(value))
 }
 
-func (app *workbench) copyFieldButton(c *ui.Context, row ui.Element, label, value string, write func(string) error) {
+func (app *workbench) copyFieldButton(_ ui.Element, label, value string, write func(string) error) {
+	c := ui.Current()
 	const feedbackDuration = 1500 * time.Millisecond
-	type feedback struct {
-		label, value string
-		until        time.Time
-	}
-	state := ui.Local(row, "copyFeedback", func() feedback { return feedback{} })
-	if state.label != label || state.value != value {
-		*state = feedback{label: label, value: value}
-	}
-	remaining := state.until.Sub(c.Now())
-	action, icon := app.localized("复制%s"), "copy"
-	if remaining > 0 {
-		action, icon = app.localized("已复制%s"), "check"
-		c.After(remaining)
-	}
-	button := iconButton(c, fmt.Sprintf(action, label), actionIcons[icon]).BorderWidth(0)
-	if remaining > 0 {
-		button.TextColor(c.Theme().Success)
-	}
-	if button.Clicked() {
-		if err := write(value); err != nil {
-			state.until = time.Time{}
-			c.Toast(app.localized("复制失败"))
-			return
+	copied := ui.NewSignal(false)
+	ui.Dynamic(func() {
+		isCopied := copied.Get()
+		action, icon := app.localized("复制%s"), "copy"
+		if isCopied {
+			action, icon = app.localized("已复制%s"), "check"
 		}
-		state.until = c.Now().Add(feedbackDuration)
-		c.After(feedbackDuration)
-	}
+		button := iconButton(fmt.Sprintf(action, label), actionIcons[icon]).Style(s.BorderWidth(0))
+		if isCopied {
+			button.Style(s.TextColor(s.Palette.Success))
+		}
+		button.OnClick(func() {
+			if err := write(value); err != nil {
+				copied.Set(false)
+				c.Toast(app.localized("复制失败"))
+				return
+			}
+			copied.Set(true)
+			c.After(feedbackDuration, func() { copied.Set(false) })
+		})
+	})
 }

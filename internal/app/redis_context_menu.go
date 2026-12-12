@@ -11,27 +11,36 @@ import (
 
 func (app *workbench) redisDatabaseContextMenu(menu *ui.Menu, database int) {
 	current := database == app.currentRedisDB()
-	if !current && menu.Item("⇄  "+app.localized("切换到此 DB")).Disabled(app.busy || app.dialogOpen).Chosen() {
-		app.switchRedisDatabase(database)
+	if !current {
+		menu.Item("⇄  " + app.localized("切换到此 DB")).Disabled(app.busy || app.dialogOpen).OnClick(func() {
+			app.switchRedisDatabase(database)
+			app.refreshUI()
+		})
 	}
-	if current && menu.Item("⌕  "+app.localized("扫描键")).Disabled(app.busy || app.dialogOpen).Chosen() {
-		app.scanRedis(true)
-	}
-	if current && menu.Item("▣  "+app.localized("设为默认数据库")).Disabled(app.busy || app.dialogOpen || app.openedReadOnly).Chosen() {
-		app.saveRedisDefaultDatabase(database)
-	}
-	if current && menu.Item("✎  "+app.localized("编辑数据库别名")).Disabled(app.busy || app.dialogOpen).Chosen() {
-		profile, ok := app.activeSavedProfile()
-		if ok {
-			app.redisAliasDB = database
-			app.redisAliasDraft = profile.RedisDatabaseAliases[database]
-			app.showRedisAliasEditor = true
-		}
+	if current {
+		menu.Item("⌕  " + app.localized("扫描键")).Disabled(app.busy || app.dialogOpen).OnClick(func() {
+			app.scanRedis(true)
+			app.refreshUI()
+		})
+		menu.Item("▣  " + app.localized("设为默认数据库")).Disabled(app.busy || app.dialogOpen || app.openedReadOnly).OnClick(func() {
+			app.saveRedisDefaultDatabase(database)
+			app.refreshUI()
+		})
+		menu.Item("✎  " + app.localized("编辑数据库别名")).Disabled(app.busy || app.dialogOpen).OnClick(func() {
+			profile, ok := app.activeSavedProfile()
+			if ok {
+				app.redisAliasDB = database
+				app.redisAliasDraft = profile.RedisDatabaseAliases[database]
+				app.showRedisAliasEditor = true
+				app.refreshUI()
+			}
+		})
 	}
 	menu.Separator()
-	if menu.Item("⌫  " + app.localized("清空当前 DB…")).Disabled(!current || app.busy || app.dialogOpen || app.openedReadOnly || app.keyStore == nil).Chosen() {
+	menu.Item("⌫  " + app.localized("清空当前 DB…")).Disabled(!current || app.busy || app.dialogOpen || app.openedReadOnly || app.keyStore == nil).OnClick(func() {
 		app.confirmClearRedisDatabase()
-	}
+		app.refreshUI()
+	})
 }
 
 func (app *workbench) saveRedisDatabaseAlias() {
@@ -55,7 +64,7 @@ func (app *workbench) saveRedisDatabaseAlias() {
 	go func() {
 		saved, err := store.SaveConnectionProfile(profile, revision)
 		settings := store.Settings()
-		app.window.Update(func() {
+		app.updateUI(func() {
 			app.busy = false
 			if err != nil {
 				app.reportError("保存 Redis 数据库别名失败", err)
@@ -119,7 +128,7 @@ func (app *workbench) saveRedisDefaultDatabase(database int) {
 	go func() {
 		saved, err := store.SaveConnectionProfile(profile, revision)
 		settings := store.Settings()
-		app.window.Update(func() {
+		app.updateUI(func() {
 			app.busy = false
 			if err != nil {
 				app.reportError("保存 Redis 默认数据库失败", err)
@@ -144,7 +153,7 @@ func (app *workbench) confirmClearRedisDatabase() {
 		ctx, cancel := app.withTaskTimeout(10 * time.Second)
 		count, err := admin.DatabaseSize(ctx)
 		cancel()
-		app.window.Update(func() {
+		app.updateUI(func() {
 			app.busy = false
 			if app.openedConnectionID != id {
 				return
@@ -164,7 +173,7 @@ func (app *workbench) confirmClearRedisDatabase() {
 					ctx, cancel := app.withTaskTimeout(20 * time.Second)
 					flushErr := admin.FlushDatabase(ctx)
 					cancel()
-					app.window.Update(func() {
+					app.updateUI(func() {
 						app.busy = false
 						if app.openedConnectionID != id {
 							return

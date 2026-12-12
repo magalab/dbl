@@ -45,7 +45,7 @@ func (app *workbench) openRedis(profile preferences.ConnectionProfile, browseDat
 	if oldCancel != nil {
 		oldCancel()
 	}
-	ctx, cancel := app.withTaskTimeout(20 * time.Second)
+	ctx, cancel := app.withTaskTimeout(app.connectTimeoutDuration())
 	app.cancelRedis = cancel
 	go func() {
 		if oldCursor != nil {
@@ -72,7 +72,7 @@ func (app *workbench) openRedis(profile preferences.ConnectionProfile, browseDat
 		if err != nil && adapter != nil {
 			_ = adapter.Close()
 		}
-		app.window.Update(func() {
+		app.updateUI(func() {
 			app.busy = false
 			app.cancelRedis = nil
 			app.finishWelcomeConnectionAttempt(profile.ID, err)
@@ -150,7 +150,7 @@ func (app *workbench) scanRedis(reset bool) {
 		if err == nil {
 			metadata = inspectRedisKeyMetadata(ctx, keys, page.Keys)
 		}
-		app.window.Update(func() {
+		app.updateUI(func() {
 			app.busy = false
 			app.cancelRedis = nil
 			if app.keyStore != keys {
@@ -266,7 +266,7 @@ func (app *workbench) refreshRedisInstance() {
 	go func() {
 		defer cancel()
 		sections, err := source.RedisInfo(ctx)
-		app.window.Update(func() {
+		app.updateUI(func() {
 			current, exists := app.liveConnections[id]
 			if !exists || current.connection != live.connection {
 				return

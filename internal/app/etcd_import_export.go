@@ -67,7 +67,7 @@ func (app *workbench) exportEtcdKeys() {
 			Parent: app.window, Title: app.localized("导出 etcd 键"), ButtonLabel: app.localized("导出"), DefaultPath: defaultName,
 			Filters: []mygo.FileFilter{{Name: "JSON", Extensions: []string{"json"}}},
 		})
-		app.window.Update(func() {
+		app.updateUI(func() {
 			app.dialogOpen = false
 			if err != nil {
 				app.reportError("导出 etcd 键失败", err)
@@ -105,7 +105,7 @@ func (app *workbench) writeEtcdExport(path string, entries []etcdTransferEntry) 
 				}
 			}
 		}
-		app.window.Update(func() {
+		app.updateUI(func() {
 			app.exporting = false
 			if app.openedConnectionID != connectionID {
 				app.status = app.localized("导出来源已变化，文件未关联当前连接。")
@@ -139,7 +139,7 @@ func (app *workbench) importEtcdKeys() {
 		if err == nil && len(paths) > 0 && paths[0] != "" {
 			entries, err = readEtcdTransferFile(paths[0])
 		}
-		app.window.Update(func() {
+		app.updateUI(func() {
 			app.dialogOpen = false
 			if err != nil {
 				app.reportError("读取 etcd 导入文件失败", err)
@@ -248,7 +248,7 @@ func (app *workbench) createImportedEtcdKeys(store connection.Configuration, con
 			}
 			created++
 		}
-		app.window.Update(func() {
+		app.updateUI(func() {
 			app.busy = false
 			if app.etcdStore != store || app.openedConnectionID != connectionID {
 				return

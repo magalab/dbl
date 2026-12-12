@@ -89,7 +89,7 @@ func (app *workbench) applyDataChanges(workspace *queryWorkspace, editor connect
 		if applyErr == nil {
 			applyErr = editor.ApplyTableChanges(ctx, workspace.dataObject, dataPrimaryKey(workspace), changes)
 		}
-		app.window.Update(func() {
+		app.updateUI(func() {
 			app.busy = false
 			if applyErr != nil {
 				if cursorCloseErr != nil {

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/magalab/dbl/internal/preferences"
@@ -15,80 +16,87 @@ import (
 
 const defaultEditorFontSize = 13 // MyGo editor fallback.
 
-func (app *workbench) applyInterfaceTheme(c *ui.Context) {
+func (app *workbench) applyInterfaceTheme() {
+	c := ui.Current()
 	if app.interfaceSettings.FontFamily == "" && app.interfaceSettings.FontSize == 0 {
 		return
 	}
-	theme := *c.Theme()
+	current := ui.Untrack(func() ui.Theme {
+		return *c.Theme()
+	})
+	theme := current
 	if app.interfaceSettings.FontFamily != "" {
 		theme.Font = app.interfaceSettings.FontFamily
 	}
 	if app.interfaceSettings.FontSize != 0 {
 		theme.FontSize = app.interfaceSettings.FontSize
 	}
-	c.SetTheme(&theme)
+	if theme.Font != current.Font || theme.FontSize != current.FontSize {
+		c.SetTheme(&theme)
+	}
 }
 
 func (app *workbench) applyEditorFont(state *editor.State) {
 	state.Font.Family = app.interfaceSettings.EditorFont
 	state.Font.Size = app.interfaceSettings.EditorFontSize
+	state.Refresh()
 }
 
-func (app *workbench) interfaceSettingsUI(c *ui.Context, defaultFontSize float32) {
-	theme := c.Theme()
-	ui.Text(c, app.localized("更改会自动保存。 ")).TextColor(theme.TextMuted)
+func (app *workbench) interfaceSettingsUI(defaultFontSize float32) {
+	ui.Text(app.localized("更改会自动保存。 ")).Style(s.TextColor(s.Palette.TextMuted))
 	if app.interfaceSaveFailed {
-		ui.Text(c, app.localized("保存界面设置失败")).TextColor(theme.Danger)
+		ui.Text(app.localized("保存界面设置失败")).Style(s.TextColor(s.Palette.Danger))
 	}
-	app.startupModeSetting(c)
+	app.startupModeSetting()
 	if runtime.GOOS == "windows" {
-		app.settingRow(c, "关闭窗口时最小化到托盘", func() {
-			closeToTray := app.interfaceDraft.CloseToTray
-			check := ui.Switch(c, &closeToTray).Label(app.localized("关闭窗口时最小化到托盘")).
-				Tooltip(app.localized("关闭窗口后，左键点击托盘图标可恢复窗口，右键可打开菜单。")).Disabled(app.interfaceSaving)
-			if check.Changed() {
-				app.interfaceDraft.CloseToTray = closeToTray
-				app.saveInterfaceSettings()
-			}
+		app.settingRow("关闭窗口时最小化到托盘", func() {
+			closeToTray := ui.NewSignal(app.interfaceDraft.CloseToTray)
+			ui.Switch(closeToTray, "").Label(app.localized("关闭窗口时最小化到托盘")).
+				Tooltip(app.localized("关闭窗口后，左键点击托盘图标可恢复窗口，右键可打开菜单。")).Disabled(app.interfaceSaving).
+				OnChange(func() {
+					app.interfaceDraft.CloseToTray = closeToTray.Peek()
+					app.saveInterfaceSettings()
+				})
 		})
 	}
-	app.fontSettingsGroup(c, false, defaultFontSize)
-	app.fontSettingsGroup(c, true, defaultEditorFontSize)
+	app.fontSettingsGroup(false, defaultFontSize)
+	app.fontSettingsGroup(true, defaultEditorFontSize)
 }
 
-func (app *workbench) startupModeSetting(c *ui.Context) {
+func (app *workbench) startupModeSetting() {
+	c := ui.Current()
 	modes := [...]string{"normal", "maximized", "fullscreen"}
 	labels := [...]string{"正常", "最大化", "全屏"}
 	icons := [...]string{"win-normal", "win-maximize", "win-fullscreen"}
-	selected := max(0, slices.Index(modes[:], app.interfaceDraft.StartupMode))
+	selected := ui.NewSignal(max(0, slices.Index(modes[:], app.interfaceDraft.StartupMode)))
 	theme := c.Theme()
-	app.settingRow(c, "窗口启动方式", func() {
-		control := ui.SegmentedBase(c, &selected, len(modes))
-		track := control.Track.Padding(2).Gap(2).AlignItems(ui.Stretch).
-			Radius(theme.Radius).Border(1, theme.Border).Background(theme.Surface).
+	app.settingRow("窗口启动方式", func() {
+		control := ui.SegmentedBase(selected)
+		track := control.Group.Style(s.Padding(2), s.Gap(2), s.Align(s.Stretch),
+			s.Radius(theme.Radius), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Background(s.Palette.Surface)).
 			Label(app.localized("窗口启动方式")).Disabled(app.interfaceSaving)
 		track.Children(func() {
 			for i, label := range labels {
 				name := app.localized(label)
 				detail := app.localized("窗口启动方式在下次打开应用时生效。")
-				segment := control.Segment(i).Size(34, 26).Radius(max(0, theme.Radius-2)).
+				segment := control.Segment().Style(s.Width(34), s.Height(26), s.Radius(max(0, theme.Radius-2))).
 					Label(name).Tooltip(name + "\n" + detail)
-				if i == selected {
-					segment.Background(theme.Accent).TextColor(theme.AccentText)
-				} else if segment.Hovered() {
-					segment.Background(theme.SurfaceHover)
+				if i == selected.Peek() {
+					segment.Style(s.Background(s.Palette.Accent), s.TextColor(s.Palette.AccentText))
+				} else {
+					segment.Style(s.Hover(s.Background(s.Palette.SurfaceHover)))
 				}
-				segment.Children(func() { ui.Icon(c, actionIcons[icons[i]]).Size(16, 16) })
+				segment.Children(func() { ui.Icon(actionIcons[icons[i]]).Style(s.Width(16), s.Height(16)) })
 			}
 		})
-		if track.Changed() {
-			app.interfaceDraft.StartupMode = modes[selected]
+		track.OnChange(func() {
+			app.interfaceDraft.StartupMode = modes[selected.Peek()]
 			app.saveInterfaceSettings()
-		}
+		})
 	})
 }
 
-func (app *workbench) fontSettingsGroup(c *ui.Context, code bool, defaultSize float32) {
+func (app *workbench) fontSettingsGroup(code bool, defaultSize float32) {
 	fontLabel, sizeLabel := "界面字体", "界面字号"
 	family, size := &app.interfaceDraft.FontFamily, &app.interfaceDraft.FontSize
 	preview, previewLabel := "DBL 数据工作台 · Aa 0123", "界面字体预览"
@@ -97,15 +105,15 @@ func (app *workbench) fontSettingsGroup(c *ui.Context, code bool, defaultSize fl
 		family, size = &app.interfaceDraft.EditorFont, &app.interfaceDraft.EditorFontSize
 		preview, previewLabel = "SELECT 名称, id FROM users;", "编辑器字体预览"
 	}
-	theme := c.Theme()
-	app.settingRow(c, fontLabel, func() { app.fontPreference(c, fontLabel, family, code) })
-	app.settingRow(c, sizeLabel, func() { app.fontSizePreference(c, sizeLabel, size, defaultSize) })
+
+	app.settingRow(fontLabel, func() { app.fontPreference(fontLabel, family, code) })
+	app.settingRow(sizeLabel, func() { app.fontSizePreference(sizeLabel, size, defaultSize) })
 	font := *family
 	if code && font == "" {
 		font = "monospace"
 	}
-	ui.Text(c, app.localized(preview)).Font(font).FontSize(app.previewFontSize(code, defaultSize)).
-		FillWidth().Padding(5, 10).SingleLine().Ellipsis("…").TextColor(theme.TextMuted).Label(app.localized(previewLabel))
+	ui.Text(app.localized(preview)).Style(s.Font(font), s.FontSize(app.previewFontSize(code, defaultSize)), s.Width(s.Fill), s.Padding(5, 10), s.SingleLine(true), s.Ellipsis("…"), s.TextColor(s.Palette.
+		TextMuted)).Label(app.localized(previewLabel))
 }
 
 func (app *workbench) previewFontSize(code bool, defaultSize float32) float32 {
@@ -121,7 +129,7 @@ func (app *workbench) previewFontSize(code bool, defaultSize float32) float32 {
 	return defaultSize
 }
 
-func (app *workbench) fontPreference(c *ui.Context, label string, value *string, code bool) {
+func (app *workbench) fontPreference(label string, value *string, code bool) {
 	defaultLabel := app.localized("系统默认")
 	if code {
 		defaultLabel = app.localized("系统等宽字体")
@@ -132,63 +140,61 @@ func (app *workbench) fontPreference(c *ui.Context, label string, value *string,
 			options = append(options, family.Name)
 		}
 	}
-	selected := *value
-	if selected == "" {
-		selected = defaultLabel
-	} else if !slices.Contains(options, selected) {
-		options = append(options, selected)
+	initialSelected := *value
+	if initialSelected == "" {
+		initialSelected = defaultLabel
+	} else if !slices.Contains(options, initialSelected) {
+		options = append(options, initialSelected)
 	}
-	picker := ui.Combobox(c, &selected, options).Width(208).MinWidth(0).Label(app.localized(label))
+	selected := ui.NewSignal(initialSelected)
+	picker := ui.Combobox(selected, options).Style(s.Width(208), s.MinWidth(0)).Label(app.localized(label))
 	picker.Disabled(app.interfaceSaving)
-	if picker.Changed() {
-		*value = selected
-		if selected == defaultLabel {
+	picker.OnChange(func() {
+		chosen := selected.Peek()
+		*value = chosen
+		if chosen == defaultLabel {
 			*value = ""
 		}
 		app.saveInterfaceSettings()
-	}
+	})
 }
 
-func (app *workbench) fontSizePreference(c *ui.Context, label string, value *float32, defaultSize float32) {
-	type sizeInput struct {
-		value   float32
-		text    string
-		invalid bool
+func (app *workbench) fontSizePreference(label string, value *float32, defaultSize float32) {
+	initialText := ""
+	if *value != 0 {
+		initialText = strconv.FormatFloat(float64(*value), 'f', -1, 32)
 	}
-	column := ui.Column(c).Width(208).MinWidth(0).Gap(4)
-	draft := ui.Local(column, "sizeInput", func() sizeInput {
-		return sizeInput{value: -1}
-	})
-	if draft.value != *value {
-		*draft = sizeInput{value: *value}
-		if *value != 0 {
-			draft.text = strconv.FormatFloat(float64(*value), 'f', -1, 32)
-		}
-	}
+	textSig := ui.NewSignal(initialText)
+	invalidSig := ui.NewSignal(false)
+	column := ui.Column().Style(s.Width(208), s.MinWidth(0), s.Gap(4))
 	column.Children(func() {
 		defaultLabel := fmt.Sprintf(app.localized("系统默认（%g）"), defaultSize)
-		input := ui.TextInput(c, &draft.text).FillWidth().Label(app.localized(label)).
-			Placeholder(defaultLabel).Tooltip(defaultLabel + "\n" + app.localized("输入字号后按回车保存，留空恢复系统默认。")).
+		input := ui.TextInput(textSig).
+			Placeholder(defaultLabel).
+			OnChange(func() {
+				invalidSig.Set(false)
+			}).
+			OnSubmit(func() {
+				text := strings.TrimSpace(textSig.Peek())
+				var size int
+				invalid := false
+				if text != "" {
+					n, err := strconv.Atoi(text)
+					invalid = err != nil || n < 10 || n > 32
+					size = n
+				}
+				invalidSig.Set(invalid)
+				if !invalid && *value != float32(size) {
+					*value = float32(size)
+					app.saveInterfaceSettings()
+				}
+			})
+		input.Style(s.Width(s.Fill)).Label(app.localized(label)).
+			Tooltip(defaultLabel + "\n" + app.localized("输入字号后按回车保存，留空恢复系统默认。")).
 			Disabled(app.interfaceSaving)
-		if input.Changed() {
-			draft.invalid = false
-		}
-		if input.Submitted() {
-			text := strings.TrimSpace(draft.text)
-			var size int
-			if text != "" {
-				n, err := strconv.Atoi(text)
-				draft.invalid = err != nil || n < 10 || n > 32
-				size = n
-			}
-			if !draft.invalid && *value != float32(size) {
-				*value = float32(size)
-				app.saveInterfaceSettings()
-			}
-		}
-		if draft.invalid {
-			ui.Text(c, app.localized("请输入 10 到 32 之间的整数。")).TextColor(c.Theme().Danger)
-		}
+		ui.Show(invalidSig, func() {
+			ui.Text(app.localized("请输入 10 到 32 之间的整数。")).Style(s.TextColor(s.Palette.Danger))
+		})
 	})
 }
 

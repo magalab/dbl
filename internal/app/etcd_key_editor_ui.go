@@ -1,113 +1,115 @@
 package app
 
 import (
-	"fmt"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 )
 
-func (app *workbench) etcdCreateKeyModal(c *ui.Context) {
-	if !app.etcdCreateKeyOpen {
-		return
-	}
-	app.ensureEtcdNewValueEditor()
-	if ui.Modal(c, &app.etcdCreateKeyOpen, func() {
-		ui.Column(c).Width(920).MaxWidthPercent(92).MaxHeightPercent(92).
-			Padding(16).Gap(12).Background(c.Theme().Surface).Border(1, c.Theme().Border).
-			Radius(c.Theme().Radius + 4).Children(func() {
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, app.localized("新建 etcd 键")).Bold().Role(ui.RoleHeading).Level(2).Grow(1)
-				close := iconButton(c, app.localized("关闭"), actionIcons["close"]).Width(30).Height(30).Padding(4)
-				if close.Clicked() {
+func (app *workbench) etcdCreateKeyModal() {
+	c := ui.Current()
+	app.dialog(&app.etcdCreateKeyOpen, func() {
+		app.closeEtcdCreateKeyModal()
+	}, func(_ ui.Element) {
+		app.ensureEtcdNewValueEditor()
+		ui.Column().Style(s.Width(920), s.MaxWidth(s.Percent(92)), s.MaxHeight(s.Percent(92)), s.Padding(16), s.Gap(12), s.Background(s.Palette.
+			Surface), s.BorderWidth(1), s.BorderColor(s.Palette.
+			Border), s.Radius(c.Theme().Radius+4)).Children(func() {
+			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+				ui.Text(app.localized("新建 etcd 键")).Style(s.FontWeight(s.Bold), s.Grow(1)).Role(ui.RoleHeading).Level(2)
+				close := iconButton(app.localized("关闭"), actionIcons["close"]).Style(s.Width(30), s.Height(30), s.Padding(4))
+				close.OnClick(func() {
 					app.closeEtcdCreateKeyModal()
-				}
+					app.refreshUI()
+				})
 			})
-			ui.Scroll(c).Grow(1).MinHeight(0).Children(func() {
-				ui.Column(c).Gap(12).Padding(2, 2, 10, 2).Children(func() {
-					key := ui.TextInput(c, &app.etcdNewKey).FillWidth().Placeholder(app.localized("键名，例如 /services/api")).Label(app.localized("Key"))
+			ui.ScrollView().Style(s.Grow(1), s.MinHeight(0)).Children(func() {
+				ui.Column().Style(s.Gap(12), s.Padding(2, 2, 10, 2)).Children(func() {
+					key := app.textInput(&app.etcdNewKey).Placeholder(app.localized("键名，例如 /services/api")).Style(s.Width(s.Fill)).Label(app.localized("Key"))
 					key.Disabled(app.busy || app.dialogOpen || app.openedReadOnly)
 
-					ui.Column(c).Gap(8).Padding(10, 12).Background(c.Theme().Background).Border(1, c.Theme().Border).Radius(c.Theme().Radius).Children(func() {
-						ui.Text(c, app.localized("有效期策略")).Bold().Role(ui.RoleHeading).Level(3)
-						ui.Row(c).FillWidth().Gap(8).Children(func() {
-							app.etcdLeasePolicyCard(c, "permanent", "长期有效", "不绑定租约，Key 不自动过期")
-							app.etcdLeasePolicyCard(c, "ttl", "设置 TTL", "按指定秒数自动过期")
-							app.etcdLeasePolicyCard(c, "existing", "绑定租约", "使用已有 Lease ID")
+					ui.Column().Style(s.Gap(8), s.Padding(10, 12), s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(c.Theme().Radius)).Children(func() {
+						ui.Text(app.localized("有效期策略")).Style(s.FontWeight(s.Bold)).Role(ui.RoleHeading).Level(3)
+						ui.Row().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+							app.etcdLeasePolicyCard("permanent", "长期有效", "不绑定租约，Key 不自动过期")
+							app.etcdLeasePolicyCard("ttl", "设置 TTL", "按指定秒数自动过期")
+							app.etcdLeasePolicyCard("existing", "绑定租约", "使用已有 Lease ID")
 						})
 						if app.etcdNewLeasePolicy == "ttl" {
-							ttl := ui.TextInput(c, &app.etcdNewLeaseTTL).Width(220).Placeholder("60").Label(app.localized("TTL 秒数"))
+							ttl := app.textInput(&app.etcdNewLeaseTTL).Placeholder("60").Style(s.Width(220)).Label(app.localized("TTL 秒数"))
 							ttl.Disabled(app.busy || app.dialogOpen || app.openedReadOnly)
 						} else if app.etcdNewLeasePolicy == "existing" {
-							lease := ui.TextInput(c, &app.etcdNewLease).Width(280).Placeholder(app.localized("输入已有 Lease ID")).Label(app.localized("Lease ID"))
+							lease := app.textInput(&app.etcdNewLease).Placeholder(app.localized("输入已有 Lease ID")).Style(s.Width(280)).Label(app.localized("Lease ID"))
 							lease.Disabled(app.busy || app.dialogOpen || app.openedReadOnly)
-							ui.Text(c, app.localized("可在顶栏租约页面创建租约并查看 Lease ID。")).TextColor(c.Theme().TextMuted)
+							ui.Text(app.localized("可在顶栏租约页面创建租约并查看 Lease ID。")).Style(s.TextColor(s.Palette.TextMuted))
 						}
 					})
 
-					ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-						ui.Column(c).Grow(1).Gap(2).Children(func() {
-							ui.Text(c, app.localized("Value 内容")).Bold()
-							ui.Text(c, fmt.Sprintf(app.localized("%d / %d 字节"), len(app.etcdNewValueEditor.Buffer.String()), 1<<20)).TextColor(c.Theme().TextMuted).SingleLine()
+					ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
+						ui.Column().Style(s.Grow(1), s.Gap(2)).Children(func() {
+							ui.Text(app.localized("Value 内容")).Style(s.FontWeight(s.Bold))
+							ui.Textf(app.localized("%d / %d 字节"), len(app.etcdNewValueEditor.Buffer.String()), 1<<20).Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 						})
 						format := []string{"Text", "Blob (Base64)", "JSON", "YAML", "XML", "SQL", "Properties", "Shell", "Dockerfile"}
 						if !containsString(format, app.etcdNewValueFormat) {
 							app.etcdNewValueFormat = format[0]
 						}
-						formatSelect := ui.Select(c, &app.etcdNewValueFormat, format).Width(190).Label(app.localized("值格式"))
+						formatSelect := app.selectInput(&app.etcdNewValueFormat, format).Style(s.Width(190)).Label(app.localized("值格式"))
 						formatSelect.Disabled(app.busy || app.dialogOpen || app.openedReadOnly)
-						if formatSelect.Changed() {
+						formatSelect.OnChange(func() {
 							app.etcdNewValueEditor.Buffer.SetLanguage(etcdEditorLanguage(app.etcdNewValueFormat))
-						}
+						})
 					})
 					app.applyEditorFont(app.etcdNewValueEditor)
-					value := editor.View(c, app.etcdNewValueEditor).FillWidth().Height(360).Label(app.localized("值编辑器"))
+					value := editor.View(app.etcdNewValueEditor).Style(s.Width(s.Fill), s.Height(360)).Label(app.localized("值编辑器"))
 					value.Disabled(app.busy || app.dialogOpen || app.openedReadOnly)
-					ui.Text(c, app.localized("格式仅控制语法高亮，值会按输入内容原样保存。")).TextColor(c.Theme().TextMuted).SingleLine()
+					ui.Text(app.localized("格式仅控制语法高亮，值会按输入内容原样保存。")).Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 					if len(app.etcdNewValueEditor.Buffer.String()) > 1<<20 {
-						ui.Text(c, app.localized("etcd 值不能超过 1 MiB。")).TextColor(c.Theme().Danger)
+						ui.Text(app.localized("etcd 值不能超过 1 MiB。")).Style(s.TextColor(s.Palette.Danger))
 					}
 				})
 			})
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Spacer(c)
-				cancel := iconButton(c, app.localized("取消"), actionIcons["close"]).Size(34, 34).Padding(5)
-				if cancel.Clicked() {
+			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+				ui.Spacer()
+				cancel := iconButton(app.localized("取消"), actionIcons["close"]).Style(s.Width(34), s.Height(34), s.Padding(5))
+				cancel.OnClick(func() {
 					app.closeEtcdCreateKeyModal()
-				}
-				create := iconPrimaryButton(c, app.localized("预览并创建"), actionIcons["add"]).Size(34, 34).Padding(5)
+					app.refreshUI()
+				})
+				create := iconPrimaryButton(app.localized("预览并创建"), actionIcons["add"]).Style(s.Width(34), s.Height(34), s.Padding(5))
 				create.Disabled(app.busy || app.dialogOpen || app.openedReadOnly)
-				if create.Clicked() {
+				create.OnClick(func() {
 					app.etcdNewValue = app.etcdNewValueEditor.Buffer.String()
 					app.confirmEtcdKeyCreation()
-				}
+					app.refreshUI()
+				})
 			})
 		})
-	}).Dismissed() {
-		app.closeEtcdCreateKeyModal()
-	}
+	})
 }
 
-func (app *workbench) etcdLeasePolicyCard(c *ui.Context, policy, title, description string) {
+func (app *workbench) etcdLeasePolicyCard(policy, title, description string) {
 	selected := app.etcdNewLeasePolicy == policy
-	card := ui.Button(c, "").Label(app.localized(title)).Tooltip(app.localized(description)).Grow(1).Height(88).Padding(10, 12).Selected(selected)
+	card := ui.Button("").Label(app.localized(title)).Tooltip(app.localized(description)).Style(s.Grow(1), s.Height(88), s.Padding(10, 12)).Selected(selected)
 	card.Children(func() {
-		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
 			mark := "○"
 			if selected {
 				mark = "◉"
 			}
-			ui.Text(c, mark).TextColor(c.Theme().Accent)
-			ui.Column(c).Gap(3).Children(func() {
-				ui.Text(c, app.localized(title)).Bold()
-				ui.Text(c, app.localized(description)).TextColor(c.Theme().TextMuted)
+			ui.Text(mark).Style(s.TextColor(s.Palette.Accent))
+			ui.Column().Style(s.Gap(3)).Children(func() {
+				ui.Text(app.localized(title)).Style(s.FontWeight(s.Bold))
+				ui.Text(app.localized(description)).Style(s.TextColor(s.Palette.TextMuted))
 			})
 		})
 	})
-	if card.Clicked() {
+	card.OnClick(func() {
+		defer app.refreshUI()
 		app.etcdNewLeasePolicy = policy
-	}
+	})
 }
 
 func (app *workbench) ensureEtcdNewValueEditor() {

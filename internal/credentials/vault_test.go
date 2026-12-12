@@ -238,3 +238,40 @@ func TestVaultUnavailableBackendFailsClosed(t *testing.T) {
 		t.Fatalf("Delete on nil vault = %v, want ErrUnavailable", err)
 	}
 }
+
+func TestFallbackBackendFallsBackAndMigrates(t *testing.T) {
+	primary := newMemoryBackend()
+	fallback := newMemoryBackend()
+	vault := New(&fallbackBackend{primary: primary, fallback: fallback})
+
+	// 1. Primary unavailable: transparently stores and loads via fallback.
+	primary.setErr = errors.New("keychain locked")
+	primary.getErr = errors.New("keychain locked")
+	ref, err := vault.Store([]byte("db-password"))
+	if err != nil {
+		t.Fatalf("Store with unavailable primary: %v", err)
+	}
+	got, err := vault.Load(ref)
+	if err != nil || string(got) != "db-password" {
+		t.Fatalf("Load from fallback = (%q, %v), want db-password", got, err)
+	}
+
+	// 2. Primary becomes available: reading from fallback migrates into primary.
+	primary.setErr = nil
+	primary.getErr = nil
+	got, err = vault.Load(ref)
+	if err != nil || string(got) != "db-password" {
+		t.Fatalf("Load migrating to primary = (%q, %v), want db-password", got, err)
+	}
+	if len(primary.values) == 0 {
+		t.Fatal("expected secret to be migrated into primary backend")
+	}
+
+	// 3. Delete removes from both backends.
+	if err := vault.Delete(ref); err != nil {
+		t.Fatalf("Delete: %v", err)
+	}
+	if len(primary.values) != 0 || len(fallback.values) != 0 {
+		t.Fatalf("entries remained after Delete: primary=%d fallback=%d", len(primary.values), len(fallback.values))
+	}
+}

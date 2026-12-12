@@ -44,7 +44,7 @@ func (app *workbench) checkRedisJSONSupport() {
 		} else {
 			err = errors.New("RedisJSON capability is unavailable")
 		}
-		app.window.Update(func() {
+		app.updateUI(func() {
 			app.redisJSONChecking = false
 			if app.openedConnectionID != connectionID || app.keyStore != store {
 				return
@@ -97,7 +97,7 @@ func (app *workbench) createRedisKey() {
 			info, writeErr = store.InspectKey(ctx, key)
 		}
 		cancel()
-		app.window.Update(func() {
+		app.updateUI(func() {
 			app.busy = false
 			if app.openedConnectionID != connectionID || app.keyStore != store {
 				return

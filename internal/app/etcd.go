@@ -32,7 +32,7 @@ func (app *workbench) openEtcd(profile preferences.ConnectionProfile) {
 	if app.etcdCancel != nil {
 		app.etcdCancel()
 	}
-	ctx, cancel := app.withTaskTimeout(25 * time.Second)
+	ctx, cancel := app.withTaskTimeout(app.connectTimeoutDuration())
 	go func() {
 		if oldCursor != nil {
 			_ = oldCursor.Close()
@@ -50,7 +50,7 @@ func (app *workbench) openEtcd(profile preferences.ConnectionProfile) {
 		if err != nil && adapter != nil {
 			_ = adapter.Close()
 		}
-		app.window.Update(func() {
+		app.updateUI(func() {
 			app.busy = false
 			app.finishWelcomeConnectionAttempt(profile.ID, err)
 			if err != nil {
@@ -134,7 +134,7 @@ func (app *workbench) refreshEtcd(reset bool) {
 		ctx, cancel := app.withTaskTimeout(20 * time.Second)
 		defer cancel()
 		page, err := store.RangeKeys(ctx, prefix, usePrefix, start, 100)
-		app.window.Update(func() {
+		app.updateUI(func() {
 			app.busy = false
 			if err != nil {
 				app.reportError("读取 etcd 键失败", err)
@@ -174,14 +174,14 @@ func (app *workbench) selectEtcdKey(key string) {
 		leaseInfo := connection.EtcdLeaseInfo{}
 		leaseErr := ""
 		if err == nil && entry.Lease > 0 {
-			app.window.Update(func() { app.etcdLeaseInfoLoading = true })
+			app.updateUI(func() { app.etcdLeaseInfoLoading = true })
 			leaseInfo, err = store.LeaseTimeToLive(ctx, entry.Lease)
 			if err != nil {
 				leaseErr = safeerror.Display(err)
 				err = nil
 			}
 		}
-		app.window.Update(func() {
+		app.updateUI(func() {
 			app.busy = false
 			if err != nil {
 				app.reportError("读取 etcd 键详情失败", err)
@@ -261,7 +261,7 @@ func (app *workbench) commitEtcdValue() {
 				err = nil
 			}
 		}
-		app.window.Update(func() {
+		app.updateUI(func() {
 			app.busy = false
 			app.etcdWriteReady = false
 			app.etcdWriteConfirmation = etcdWriteConfirmation{}
@@ -289,7 +289,7 @@ func (app *workbench) previewDeleteEtcd() {
 		ctx, cancel := app.withTaskTimeout(15 * time.Second)
 		defer cancel()
 		count, err := store.CountKeys(ctx, key, prefix)
-		app.window.Update(func() {
+		app.updateUI(func() {
 			app.busy = false
 			if err != nil {
 				app.reportError("预览 etcd 删除失败", err)
@@ -311,7 +311,7 @@ func (app *workbench) deleteEtcdKeys() {
 		ctx, cancel := app.withTaskTimeout(20 * time.Second)
 		defer cancel()
 		count, err := store.DeleteKeys(ctx, key, prefix)
-		app.window.Update(func() {
+		app.updateUI(func() {
 			app.busy = false
 			app.etcdDeleteReady = false
 			if err != nil {
@@ -355,7 +355,7 @@ func (app *workbench) startEtcdWatch() {
 	key, prefix, store := app.etcdPrefix, app.etcdUsePrefix, app.etcdStore
 	go func() {
 		for event := range store.Watch(ctx, key, prefix, revision) {
-			app.window.Update(func() {
+			app.updateUI(func() {
 				app.etcdWatchEvents = append(app.etcdWatchEvents, event)
 				if len(app.etcdWatchEvents) > 100 {
 					app.etcdWatchEvents = app.etcdWatchEvents[len(app.etcdWatchEvents)-100:]
@@ -370,7 +370,7 @@ func (app *workbench) startEtcdWatch() {
 				return
 			}
 		}
-		app.window.Update(func() { app.etcdWatching = false; app.etcdCancel = nil })
+		app.updateUI(func() { app.etcdWatching = false; app.etcdCancel = nil })
 	}()
 }
 

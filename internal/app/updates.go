@@ -6,54 +6,57 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/plugins/updater"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
-func (app *workbench) updateToolbarButton(c *ui.Context) {
-	button := iconButton(c, app.localized("检查更新"), actionIcons["update"])
-	if button.Clicked() {
+func (app *workbench) updateToolbarButton() {
+	button := iconButton(app.localized("检查更新"), actionIcons["update"])
+	button.OnClick(func() {
 		updater.CheckForUpdates()
-	}
+	})
 }
 
-func (app *workbench) updateSettingsUI(c *ui.Context) {
-	app.settingRow(c, "自动检查更新", func() {
-		automatic := app.updatesEnabled && updater.AutomaticChecks()
+func (app *workbench) updateSettingsUI() {
+	app.settingRow("自动检查更新", func() {
+		automatic := ui.NewSignal(app.updatesEnabled && updater.AutomaticChecks())
 		detail := app.localized("开启后按设定间隔检查更新；发现新版本时显示更新窗口。默认关闭。")
-		if ui.Switch(c, &automatic).Label(app.localized("自动检查更新")).Tooltip(detail).
-			Disabled(!app.updatesEnabled).Changed() {
-			updater.SetAutomaticChecks(automatic)
-		}
+		ui.Switch(automatic, "").Label(app.localized("自动检查更新")).Tooltip(detail).
+			Disabled(!app.updatesEnabled).OnChange(func() {
+			updater.SetAutomaticChecks(automatic.Peek())
+			app.refreshUI()
+		})
 	})
 	if !app.updatesEnabled {
-		ui.Text(c, app.localized("应用内更新仅适用于安装在当前用户可写目录的正式版本。")).TextColor(c.Theme().TextMuted)
+		ui.Text(app.localized("应用内更新仅适用于安装在当前用户可写目录的正式版本。")).Style(s.TextColor(s.Palette.TextMuted))
 		return
 	}
-	app.settingRow(c, "检查间隔", func() {
+	app.settingRow("检查间隔", func() {
 		intervals := []int{1, 2, 6, 12, 24}
 		labels := localizedOptions(app, []string{"1 小时", "2 小时", "6 小时", "12 小时", "24 小时"})
 		index := slices.Index(intervals, app.updateIntervalHours)
 		if index < 0 {
 			index = len(intervals) - 1
 		}
-		selected := labels[index]
-		picker := ui.Select(c, &selected, labels).Width(142).MinWidth(0).Label(app.localized("检查间隔")).
-			Tooltip(app.localized("更改后下次启动生效。手动检查可随时进行。")).Disabled(app.updateIntervalSaving)
-		if picker.Changed() {
-			choice := slices.Index(labels, selected)
-			if choice >= 0 && intervals[choice] != app.updateIntervalHours {
-				app.saveUpdateInterval(intervals[choice])
-			}
-		}
+		selected := ui.NewSignal(labels[index])
+		ui.Select(selected, labels).Style(s.Width(142), s.MinWidth(0)).Label(app.localized("检查间隔")).
+			Tooltip(app.localized("更改后下次启动生效。手动检查可随时进行。")).Disabled(app.updateIntervalSaving).
+			OnChange(func() {
+				choice := slices.Index(labels, selected.Peek())
+				if choice >= 0 && intervals[choice] != app.updateIntervalHours {
+					app.saveUpdateInterval(intervals[choice])
+				}
+			})
 	})
-	app.settingRow(c, "检查更新", func() {
+	app.settingRow("检查更新", func() {
 		if last := updater.LastCheck(); !last.IsZero() {
-			ui.Text(c, last.Local().Format("2006-01-02 15:04")).TextColor(c.Theme().TextMuted).
+			ui.Text(last.Local().Format("2006-01-02 15:04")).Style(s.TextColor(s.Palette.TextMuted)).
 				Tooltip(app.localized("上次检查：") + last.Local().Format("2006-01-02 15:04"))
 		}
-		if iconButton(c, app.localized("检查更新"), actionIcons["update"]).BorderWidth(0).Clicked() {
+		iconButton(app.localized("检查更新"), actionIcons["update"]).Style(s.BorderWidth(0)).OnClick(func() {
+			defer app.refreshUI()
 			updater.CheckForUpdates()
-		}
+		})
 	})
 }
 

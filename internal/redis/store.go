@@ -57,17 +57,23 @@ func (connector Connector) Connect(ctx context.Context) (connection.Connection, 
 		password = secret
 	}
 	defer clear(password)
+	effectiveTimeout := connection.EffectiveConnectTimeout(ctx, 10*time.Second)
 	host := strings.Trim(strings.TrimSpace(p.Host), "[]")
-	options := &redisclient.Options{Addr: net.JoinHostPort(host, strconv.Itoa(port)), Username: p.Username, Password: string(password), DB: p.RedisDB, DialTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 10 * time.Second, MaxRetries: 1}
+	options := &redisclient.Options{Addr: net.JoinHostPort(host, strconv.Itoa(port)), Username: p.Username, Password: string(password), DB: p.RedisDB, DialTimeout: effectiveTimeout, ReadTimeout: 10 * time.Second, WriteTimeout: 10 * time.Second, MaxRetries: 1}
 	if p.TLSMode != "" && p.TLSMode != "disable" {
-		config, err := tlsConfig(p.Host, p.TLSMode)
+		config, err := tlsConfigWithCA(p.Host, p.TLSMode, p.TLSCAPath)
 		if err != nil {
 			return nil, err
+		}
+		if pair, hasPair, certErr := connection.LoadClientCertificate(connector.Vault, p.TLSCertRef, p.TLSKeyRef); certErr != nil {
+			return nil, certErr
+		} else if hasPair {
+			config.Certificates = []tls.Certificate{pair}
 		}
 		options.TLSConfig = config
 	}
 	client := redisclient.NewClient(options)
-	pingCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	pingCtx, cancel := context.WithTimeout(ctx, effectiveTimeout)
 	defer cancel()
 	if err := client.Ping(pingCtx).Err(); err != nil {
 		_ = client.Close()
@@ -77,14 +83,28 @@ func (connector Connector) Connect(ctx context.Context) (connection.Connection, 
 }
 
 func tlsConfig(host, mode string) (*tls.Config, error) {
+	return tlsConfigWithCA(host, mode, "")
+}
+
+func tlsConfigWithCA(host, mode, caPath string) (*tls.Config, error) {
+	if caPath != "" && mode != "verify-full" && mode != "verify-ca" && mode != "" {
+		return nil, errors.New("Redis custom CA requires verify-full or verify-ca TLS mode")
+	}
 	cfg := &tls.Config{MinVersion: tls.VersionTLS12, ServerName: strings.TrimSpace(host)}
 	switch mode {
 	case "verify-full", "":
+		if caPath != "" {
+			roots, err := connection.LoadRootCAs(caPath)
+			if err != nil {
+				return nil, err
+			}
+			cfg.RootCAs = roots
+		}
 		return cfg, nil
 	case "verify-ca":
-		roots, err := x509.SystemCertPool()
-		if err != nil || roots == nil {
-			roots = x509.NewCertPool()
+		roots, err := connection.LoadRootCAs(caPath)
+		if err != nil {
+			return nil, err
 		}
 		cfg.InsecureSkipVerify = true // chain and EKU are checked below; hostname is intentionally omitted.
 		cfg.VerifyConnection = func(state tls.ConnectionState) error {

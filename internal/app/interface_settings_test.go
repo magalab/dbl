@@ -59,14 +59,14 @@ func TestFontSettingsFilterAndAcceptCustomSizes(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	focus := func(role ui.Role, label string) {
+	focus := func(role ui.AccessRole, label string) {
 		t.Helper()
 		control, ok := tt.AccessByRole(role, app.localized(label))
 		if !ok {
 			t.Fatalf("missing control %q", label)
 		}
 		r := control.Bounds
-		tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+		tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	}
 	focus(ui.RoleComboBox, "界面字体")
 	tt.Key(ui.Cmd, ui.KeyA)

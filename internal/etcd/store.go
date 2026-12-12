@@ -100,11 +100,13 @@ func (connector Connector) Connect(ctx context.Context) (connection.Connection, 
 		}
 		cfg.TLS = tlsConfig
 	}
+	effectiveTimeout := connection.EffectiveConnectTimeout(ctx, 12*time.Second)
+	cfg.DialTimeout = effectiveTimeout
 	cli, err := clientv3.New(cfg)
 	if err != nil {
 		return nil, sanitize("configure etcd client", err)
 	}
-	ctx, cancel := context.WithTimeout(ctx, 12*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, effectiveTimeout)
 	defer cancel()
 	if _, err := cli.Status(ctx, endpoints[0]); err != nil {
 		_ = cli.Close()

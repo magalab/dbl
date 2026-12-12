@@ -40,7 +40,7 @@ func (app *workbench) exportSQLDatabase(scope string, includeData bool) {
 			ButtonLabel: app.localized("导出"), DefaultPath: defaultPath,
 			Filters: []mygo.FileFilter{{Name: "SQL", Extensions: []string{"sql"}}},
 		})
-		app.window.Update(func() {
+		app.updateUI(func() {
 			app.dialogOpen = false
 			if err != nil {
 				app.reportError("选择导出文件位置失败", err)
@@ -93,7 +93,7 @@ func (app *workbench) exportSQLDatabaseToPath(store connection.SQL, driver conne
 		}
 		canceled := err != nil && (errors.Is(err, context.Canceled) || errors.Is(ctx.Err(), context.Canceled))
 		cancel()
-		app.window.Update(func() {
+		app.updateUI(func() {
 			app.cancelExport = nil
 			app.exporting = false
 			switch {

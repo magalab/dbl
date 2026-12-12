@@ -4,6 +4,7 @@ import (
 	"strings"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/magalab/dbl/internal/assistant"
 	"github.com/magalab/dbl/internal/credentials"
@@ -33,7 +34,7 @@ func (app *workbench) fetchAIModels() {
 		if err == nil {
 			models, err = (assistant.OpenAICompatible{Endpoint: endpoint, APIKey: key}).Models(ctx)
 		}
-		app.window.Update(func() {
+		app.updateUI(func() {
 			app.aiModelsLoading, app.busy = false, false
 			if err != nil {
 				app.aiModelsError = app.localized("获取失败，可手动填写模型名称")
@@ -51,20 +52,20 @@ func (app *workbench) fetchAIModels() {
 	}()
 }
 
-func (app *workbench) aiModelSelector(c *ui.Context) {
+func (app *workbench) aiModelSelector() {
 	models := app.aiModelCache[app.aiModelCacheKey()]
-	app.settingRow(c, "模型名称", func() {
-		ui.Row(c).Width(260).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Autocomplete(c, &app.aiModel, models).Label(app.localized("模型名称")).Placeholder(app.localized("输入或选择模型")).Grow(1).MinWidth(0).Disabled(app.busy || app.aiRunning || app.exporting || app.dialogOpen)
-			app.aiModelFetchButton(c)
+	app.settingRow("模型名称", func() {
+		ui.Row().Style(s.Width(260), s.Gap(8), s.Align(s.Center)).Children(func() {
+			app.autocompleteInput(&app.aiModel, models).Placeholder(app.localized("输入或选择模型")).Label(app.localized("模型名称")).Style(s.Grow(1), s.MinWidth(0)).Disabled(app.busy || app.aiRunning || app.exporting || app.dialogOpen)
+			app.aiModelFetchButton()
 		})
 	})
 	if app.aiModelsError != "" {
-		ui.Text(c, app.aiModelsError).TextColor(c.Theme().TextMuted)
+		ui.Text(app.aiModelsError).Style(s.TextColor(s.Palette.TextMuted))
 	}
 }
 
-func (app *workbench) aiWorkspaceModelSelector(c *ui.Context) {
+func (app *workbench) aiWorkspaceModelSelector() {
 	models := app.aiModelCache[app.aiModelCacheKey()]
 	options := append([]string(nil), models...)
 	selected := app.aiModel
@@ -85,38 +86,45 @@ func (app *workbench) aiWorkspaceModelSelector(c *ui.Context) {
 	}
 	previous := selected
 
-	ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
-		picker := ui.Select(c, &selected, options).Label(app.localized("模型")).Grow(1).MinWidth(100)
+	selectedSig := ui.NewSignal(selected)
+	ui.Row().Style(s.Width(s.Fill), s.Gap(6), s.Align(s.Center)).Children(func() {
+		picker := ui.Select(selectedSig, options).Label(app.localized("模型")).Style(s.Grow(1), s.MinWidth(100))
 		picker.Disabled(len(models) == 0 || app.busy || app.aiRunning || app.exporting || app.dialogOpen || app.aiSettingsDirty())
+		picker.OnChange(func() {
+			chosen := selectedSig.Peek()
+			if chosen != previous {
+				app.switchAIModel(chosen)
+				app.refreshUI()
+			}
+		})
 
 		refreshLabel := "刷新模型列表"
 		if app.aiModelsLoading {
 			refreshLabel = "正在获取模型…"
 		}
-		refresh := iconButton(c, app.localized(refreshLabel), actionIcons["refresh"]).Size(30, 30).Padding(4)
+		refresh := iconButton(app.localized(refreshLabel), actionIcons["refresh"]).Style(s.Width(30), s.Height(30), s.Padding(4))
 		refresh.Disabled(app.busy || app.aiRunning || app.exporting || app.dialogOpen || app.aiRemoveKey || strings.TrimSpace(app.aiEndpoint) == "" || (app.aiAPIKey == "" && app.aiSettings.APIKeyRef == ""))
-		if refresh.Clicked() {
+		refresh.OnClick(func() {
 			app.fetchAIModels()
-		}
+			app.refreshUI()
+		})
 	})
-	if selected != previous {
-		app.switchAIModel(selected)
-	}
 	if app.aiModelsError != "" {
-		ui.Text(c, app.aiModelsError).TextColor(c.Theme().TextMuted)
+		ui.Text(app.aiModelsError).Style(s.TextColor(s.Palette.TextMuted))
 	}
 }
 
-func (app *workbench) aiModelFetchButton(c *ui.Context) {
+func (app *workbench) aiModelFetchButton() {
 	label := "获取模型"
 	if app.aiModelsLoading {
 		label = "正在获取模型…"
 	}
-	fetch := iconButton(c, app.localized(label), actionIcons["refresh"]).Size(30, 30).Padding(4)
+	fetch := iconButton(app.localized(label), actionIcons["refresh"]).Style(s.Width(30), s.Height(30), s.Padding(4))
 	fetch.Disabled(app.busy || app.aiRunning || app.exporting || app.dialogOpen || app.aiRemoveKey || strings.TrimSpace(app.aiEndpoint) == "" || (app.aiAPIKey == "" && app.aiSettings.APIKeyRef == ""))
-	if fetch.Clicked() {
+	fetch.OnClick(func() {
+		defer app.refreshUI()
 		app.fetchAIModels()
-	}
+	})
 }
 
 func (app *workbench) switchAIModel(model string) {

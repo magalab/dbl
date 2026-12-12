@@ -3,6 +3,7 @@ package databaseicons
 import (
 	"embed"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -18,13 +19,13 @@ var icons = map[string]*ui.SVG{
 	"etcd":       parse("etcd"),
 }
 
-var colors = map[string]ui.Color{
-	"sqlite":     ui.Hex("#003B57"),
-	"postgresql": ui.Hex("#4169E1"),
-	"mysql":      ui.Hex("#4479A1"),
-	"redis":      ui.Hex("#FF4438"),
-	"mongodb":    ui.Hex("#00A35C"),
-	"etcd":       ui.Hex("#419EDA"),
+var colors = map[string]s.Color{
+	"sqlite":     s.Hex("#003B57"),
+	"postgresql": s.Hex("#4169E1"),
+	"mysql":      s.Hex("#4479A1"),
+	"redis":      s.Hex("#FF4438"),
+	"mongodb":    s.Hex("#00A35C"),
+	"etcd":       s.Hex("#419EDA"),
 }
 
 func parse(name string) *ui.SVG {
@@ -36,7 +37,7 @@ func parse(name string) *ui.SVG {
 }
 
 // Icon returns the compact brand mark and its brand color for a database driver.
-func Icon(driver string) (*ui.SVG, ui.Color, bool) {
+func Icon(driver string) (*ui.SVG, s.Color, bool) {
 	icon, ok := icons[driver]
 	return icon, colors[driver], ok
 }

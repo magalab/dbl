@@ -4,7 +4,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/magalab/dbl/internal/connection"
 )
@@ -30,13 +29,13 @@ func (app *workbench) bindSQLCompletions(workspace *queryWorkspace) {
 	workspace.query.OnCompletion = func(request editor.CompletionRequest) {
 		app.requestSQLCompletions(workspace, request)
 	}
-	workspace.query.OnInput = func(event ui.InputEvent) bool {
+	workspace.query.OnInput = func(event editor.InputEvent) bool {
 		workspace.sqlCompletionInputRevision++
 		if app.sqlCompletionPending != nil {
 			delete(app.sqlCompletionPending, workspace.id)
 		}
-		if event.Kind == ui.InputText && event.Text == "." && app.window != nil {
-			app.window.Update(func() {
+		if event.Kind == editor.InputText && event.Text == "." && app.window != nil {
+			app.updateUI(func() {
 				if !app.sqlCompletionWorkspaceActive(workspace) {
 					return
 				}
@@ -236,7 +235,7 @@ func (app *workbench) sqlCompletionColumns(connectionID, schema, table string, s
 		ctx, cancel := app.withTaskTimeout(8 * time.Second)
 		defer cancel()
 		columns, err := store.Columns(ctx, schema, table)
-		app.window.Update(func() {
+		app.updateUI(func() {
 			delete(app.sqlCompletionColumnLoading, key)
 			if app.openedConnectionID == connectionID && app.store == store {
 				cacheTTL := 30 * time.Second

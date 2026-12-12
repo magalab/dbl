@@ -458,7 +458,7 @@ func (app *workbench) executeSchemaDDL(statement string) {
 	go func() {
 		err := executor.ApplySchemaChanges(ctx, statements)
 		cancel()
-		app.window.Update(func() {
+		app.updateUI(func() {
 			app.busy = false
 			app.cancelQuery = nil
 			app.queryContext = nil

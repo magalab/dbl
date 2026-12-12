@@ -77,7 +77,7 @@ func (app *workbench) confirmDeleteSelectedRedisKeys() {
 				}
 			}
 			cancel()
-			app.window.Update(func() {
+			app.updateUI(func() {
 				app.busy = false
 				if app.openedConnectionID != connectionID || app.keyStore != store {
 					return
@@ -125,7 +125,7 @@ func (app *workbench) inspectRedisKey(key string) {
 		if err == nil {
 			value, err = keys.ReadKey(ctx, key, "", 100)
 		}
-		app.window.Update(func() {
+		app.updateUI(func() {
 			app.busy = false
 			app.cancelRedis = nil
 			if app.keyStore != keys {
@@ -158,7 +158,7 @@ func (app *workbench) readMoreRedisValue() {
 	go func() {
 		defer cancel()
 		page, err := keys.ReadKey(ctx, key, cursor, 100)
-		app.window.Update(func() {
+		app.updateUI(func() {
 			app.busy = false
 			app.cancelRedis = nil
 			if app.keyStore != keys {
@@ -210,7 +210,7 @@ func (app *workbench) armRedisDeleteConfirmation(key string) {
 	app.redisDeleteConfirmKey = key
 	generation := app.redisDeleteConfirmGeneration
 	app.redisDeleteConfirmTimer = time.AfterFunc(5*time.Second, func() {
-		app.window.Update(func() {
+		app.updateUI(func() {
 			if app.redisDeleteConfirmGeneration != generation {
 				return
 			}
@@ -239,7 +239,7 @@ func (app *workbench) deleteRedisKeyConfirmed(key string, keys connection.KeyVal
 		ctx, cancel := app.withTaskTimeout(10 * time.Second)
 		err := keys.DeleteKey(ctx, key)
 		cancel()
-		app.window.Update(func() {
+		app.updateUI(func() {
 			app.busy = false
 			if app.openedConnectionID != connectionID || app.keyStore != keys {
 				return
@@ -296,7 +296,7 @@ func (app *workbench) writeRedisKey() {
 		ctx, cancel := app.withTaskTimeout(10 * time.Second)
 		err := keys.WriteKey(ctx, mutation)
 		cancel()
-		app.window.Update(func() {
+		app.updateUI(func() {
 			app.busy = false
 			if app.openedConnectionID != connectionID || app.keyStore != keys {
 				return

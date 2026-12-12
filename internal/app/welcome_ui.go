@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/magalab/dbl/internal/connection"
 	"github.com/magalab/dbl/internal/databaseicons"
@@ -14,9 +15,10 @@ import (
 	"github.com/magalab/dbl/internal/sqlstream"
 )
 
-func (app *workbench) connectionWelcome(c *ui.Context) {
+func (app *workbench) connectionWelcome() {
+	c := ui.Current()
 	theme := c.Theme()
-	width, _ := c.Size()
+	width := c.Size().Get().Width
 	connected := len(app.liveConnections)
 	drivers := make(map[string]struct{})
 	for _, profile := range app.connectionProfiles {
@@ -28,117 +30,121 @@ func (app *workbench) connectionWelcome(c *ui.Context) {
 	}
 	history := app.welcomeHistory()
 
-	ui.Column(c).Fill().AlignItems(ui.Center).Children(func() {
-		ui.Scroll(c).Fill().Children(func() {
-			ui.Column(c).Width(1380).MaxWidthPercent(96).Padding(24).Gap(18).Children(func() {
-				app.welcomeConnectionFeedback(c)
-				ui.Row(c).FillWidth().Gap(12).Children(func() {
-					app.welcomeStat(c, app.localized("连接总数"), fmt.Sprint(len(app.connectionProfiles)), actionIcons["network"])
-					app.welcomeStat(c, app.localized("已连接"), fmt.Sprint(connected), actionIcons["plug"])
-					app.welcomeStat(c, app.localized("数据库类型"), fmt.Sprint(len(drivers)), actionIcons["database"])
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center)).Children(func() {
+		ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+			ui.Column().Style(s.Width(1380), s.MaxWidth(s.Percent(96)), s.Padding(24), s.Gap(18)).Children(func() {
+				app.welcomeConnectionFeedback()
+				ui.Row().Style(s.Width(s.Fill), s.Gap(12)).Children(func() {
+					app.welcomeStat(app.localized("连接总数"), fmt.Sprint(len(app.connectionProfiles)), actionIcons["network"])
+					app.welcomeStat(app.localized("已连接"), fmt.Sprint(connected), actionIcons["plug"])
+					app.welcomeStat(app.localized("数据库类型"), fmt.Sprint(len(drivers)), actionIcons["database"])
 				})
 				quickStart := func() {
-					ui.Column(c).Grow(5).Background(theme.Surface).Border(1, theme.Border).Radius(theme.Radius).Children(func() {
-						ui.Text(c, app.localized("快速开始")).FillWidth().Padding(14, 18).Bold().Role(ui.RoleHeading).Level(2)
+					ui.Column().Style(s.Grow(5), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(theme.Radius)).Children(func() {
+						ui.Text(app.localized("快速开始")).Style(s.Width(s.Fill), s.Padding(14, 18), s.FontWeight(s.Bold)).Role(ui.RoleHeading).Level(2)
 						if len(profiles) == 0 && len(app.recentSQLitePaths) == 0 {
-							ui.Text(c, app.localized("没有已保存连接。新建连接或打开一个 SQLite 文件开始使用。 ")).Padding(14, 18).TextColor(theme.TextMuted)
+							ui.Text(app.localized("没有已保存连接。新建连接或打开一个 SQLite 文件开始使用。 ")).Style(s.Padding(14, 18), s.TextColor(s.Palette.TextMuted))
 						}
 						for _, profile := range profiles {
 							profile := profile
 							icon, _, hasIcon := databaseicons.Icon(profile.Driver)
-							button := ui.Button(c, "").Label(app.localized("打开连接")+" "+profile.Name).FillWidth().Padding(12, 18).Background(theme.Surface).BorderWidth(0)
+							button := ui.Button("").Label(app.localized("打开连接")+" "+profile.Name).Style(s.Width(s.Fill), s.Padding(12, 18), s.Background(s.Palette.Surface), s.BorderWidth(0))
 							button.Children(func() {
-								ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
+								ui.Row().Style(s.Width(s.Fill), s.Gap(12), s.Align(s.Center)).Children(func() {
 									if hasIcon {
-										ui.Icon(c, icon).Size(22, 22)
+										ui.Icon(icon).Style(s.Width(22), s.Height(22))
 									}
-									ui.Column(c).Grow(1).Gap(2).Children(func() {
+									ui.Column().Style(s.Grow(1), s.Gap(2)).Children(func() {
 										name := profile.Name
 										if name == "" {
 											name = welcomeDriverLabel(profile.Driver)
 										}
-										ui.Text(c, name).Bold().SingleLine()
-										ui.Text(c, app.connectionWelcomeProfileDetail(profile)).TextColor(theme.TextMuted).SingleLine()
+										ui.Text(name).Style(s.FontWeight(s.Bold), s.SingleLine(true))
+										ui.Text(app.connectionWelcomeProfileDetail(profile)).Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 									})
 									if app.profileHasLiveConnection(profile) {
-										ui.Text(c, "●").TextColor(theme.Success)
+										ui.Text("●").Style(s.TextColor(s.Palette.Success))
 									} else {
-										ui.Icon(c, actionIcons["open"]).Size(16, 16)
+										ui.Icon(actionIcons["open"]).Style(s.Width(16), s.Height(16))
 									}
 								})
 							})
 							button.Disabled(app.busy || app.exporting || app.dialogOpen)
-							if button.Clicked() {
+							button.OnClick(func() {
+								defer app.refreshUI()
 								app.openSavedProfile(profile)
-							}
+							})
 						}
 						if len(profiles) == 0 {
 							for _, path := range app.recentSQLitePaths {
 								path := path
 								name := filepath.Base(path)
-								button := ui.Button(c, name).FillWidth().Padding(12, 18).Background(theme.Surface).BorderWidth(0)
+								button := ui.Button(name).Style(s.Width(s.Fill), s.Padding(12, 18), s.Background(s.Palette.Surface), s.BorderWidth(0))
 								button.Disabled(app.busy || app.exporting || app.dialogOpen)
-								if button.Clicked() {
+								button.OnClick(func() {
+									defer app.refreshUI()
 									app.path = path
 									app.openSQLite(sqlite.ReadWriteExisting)
-								}
+								})
 							}
 						}
 					})
 				}
 				commonActions := func() {
-					ui.Column(c).Grow(3).Background(theme.Surface).Border(1, theme.Border).Radius(theme.Radius).Padding(16).Gap(8).Children(func() {
-						ui.Text(c, app.localized("常用操作")).Bold().Role(ui.RoleHeading).Level(2).Padding(0, 2, 8, 2)
-						app.welcomeAction(c, app.localized("新建连接…"), actionIcons["add"], app.busy || app.exporting || app.dialogOpen, app.beginNewConnection)
-						app.welcomeAction(c, app.localized("新建查询"), actionIcons["query"], app.busy || app.exporting || app.dialogOpen, app.openWelcomeQuery)
-						app.welcomeAction(c, app.localized("查询历史"), actionIcons["history"], app.busy || app.exporting || app.dialogOpen, app.openWelcomeHistory)
-						app.welcomeAction(c, app.localized("打开 SQLite 文件…"), actionIcons["folder"], app.busy || app.exporting || app.dialogOpen, app.chooseSQLiteFile)
-						ui.Row(c).FillWidth().Padding(10, 12).Gap(8).Background(theme.Background).Radius(theme.Radius).Children(func() {
-							ui.Icon(c, actionIcons["search"]).Size(16, 16)
-							ui.Text(c, app.localized("也可以从左侧展开连接，或右键对象查看操作。")).TextColor(theme.TextMuted).SingleLine()
+					ui.Column().Style(s.Grow(3), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(theme.Radius), s.Padding(16), s.Gap(8)).Children(func() {
+						ui.Text(app.localized("常用操作")).Style(s.FontWeight(s.Bold), s.Padding(0, 2, 8, 2)).Role(ui.RoleHeading).Level(2)
+						app.welcomeAction(app.localized("新建连接…"), actionIcons["add"], app.busy || app.exporting || app.dialogOpen, app.beginNewConnection)
+						app.welcomeAction(app.localized("新建查询"), actionIcons["query"], app.busy || app.exporting || app.dialogOpen, app.openWelcomeQuery)
+						app.welcomeAction(app.localized("查询历史"), actionIcons["history"], app.busy || app.exporting || app.dialogOpen, app.openWelcomeHistory)
+						app.welcomeAction(app.localized("打开 SQLite 文件…"), actionIcons["folder"], app.busy || app.exporting || app.dialogOpen, app.chooseSQLiteFile)
+						ui.Row().Style(s.Width(s.Fill), s.Padding(10, 12), s.Gap(8), s.Background(s.Palette.Background), s.Radius(theme.Radius)).Children(func() {
+							ui.Icon(actionIcons["search"]).Style(s.Width(16), s.Height(16))
+							ui.Text(app.localized("也可以从左侧展开连接，或右键对象查看操作。")).Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 						})
 					})
 				}
 				if width >= 900 {
-					ui.Row(c).FillWidth().Gap(16).AlignItems(ui.Stretch).Children(func() {
+					ui.Row().Style(s.Width(s.Fill), s.Gap(16), s.Align(s.Stretch)).Children(func() {
 						quickStart()
 						commonActions()
 					})
 				} else {
-					ui.Column(c).FillWidth().Gap(16).Children(func() {
+					ui.Column().Style(s.Width(s.Fill), s.Gap(16)).Children(func() {
 						quickStart()
 						commonActions()
 					})
 				}
-				app.welcomeHistoryPanel(c, history)
-				ui.Row(c).FillWidth().Padding(16).Gap(12).AlignItems(ui.Center).Background(theme.Surface).Border(1, theme.Border).Radius(theme.Radius).Children(func() {
-					ui.Icon(c, actionIcons["sparkle"]).Size(22, 22)
-					ui.Column(c).Grow(1).Gap(4).Children(func() {
-						ui.Text(c, app.localized("AI 助手")).Bold().Role(ui.RoleHeading).Level(2)
-						ui.Text(c, app.localized("根据当前数据库上下文生成 SQL 草稿；发送和执行前都需要你确认。 ")).TextColor(theme.TextMuted)
+				app.welcomeHistoryPanel(history)
+				ui.Row().Style(s.Width(s.Fill), s.Padding(16), s.Gap(12), s.Align(s.Center), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(theme.Radius)).Children(func() {
+					ui.Icon(actionIcons["sparkle"]).Style(s.Width(22), s.Height(22))
+					ui.Column().Style(s.Grow(1), s.Gap(4)).Children(func() {
+						ui.Text(app.localized("AI 助手")).Style(s.FontWeight(s.Bold)).Role(ui.RoleHeading).Level(2)
+						ui.Text(app.localized("根据当前数据库上下文生成 SQL 草稿；发送和执行前都需要你确认。 ")).Style(s.TextColor(s.Palette.TextMuted))
 					})
-					openAI := ui.Button(c, app.localized("打开 AI 助手")).Label(app.localized("打开 AI 助手"))
+					openAI := ui.Button(app.localized("打开 AI 助手")).Label(app.localized("打开 AI 助手"))
 					openAI.Disabled(app.busy || app.exporting || app.dialogOpen)
-					if openAI.Clicked() {
+					openAI.OnClick(func() {
+						defer app.refreshUI()
 						app.showAI = true
-					}
+					})
 				})
 			})
 		})
 	})
 }
 
-func (app *workbench) welcomeConnectionFeedback(c *ui.Context) {
+func (app *workbench) welcomeConnectionFeedback() {
+	c := ui.Current()
 	if app.welcomeConnectionProfileID == "" {
 		return
 	}
 	theme := c.Theme()
 	if app.welcomeConnectionPending {
-		ui.Row(c).FillWidth().Padding(12).Gap(12).AlignItems(ui.Center).Background(theme.Surface).Border(1, theme.Accent).Radius(theme.Radius).Children(func() {
-			ui.Spinner(c).Size(20, 20).TextColor(theme.Accent).Label(app.localized("正在连接数据库"))
-			ui.Column(c).Grow(1).Gap(3).Children(func() {
-				ui.Text(c, app.localized("正在连接：")+app.welcomeConnectionProfileName).Bold()
-				ui.Text(c, app.localized("连接失败时会在这里显示原因。 ")).TextColor(theme.TextMuted)
+		ui.Row().Style(s.Width(s.Fill), s.Padding(12), s.Gap(12), s.Align(s.Center), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Accent), s.Radius(theme.Radius)).Children(func() {
+			ui.Spinner().Style(s.Width(20), s.Height(20), s.TextColor(s.Palette.Accent)).Label(app.localized("正在连接数据库"))
+			ui.Column().Style(s.Grow(1), s.Gap(3)).Children(func() {
+				ui.Text(app.localized("正在连接：") + app.welcomeConnectionProfileName).Style(s.FontWeight(s.Bold))
+				ui.Text(app.localized("连接失败时会在这里显示原因。 ")).Style(s.TextColor(s.Palette.TextMuted))
 			})
 		})
 		return
@@ -146,59 +152,61 @@ func (app *workbench) welcomeConnectionFeedback(c *ui.Context) {
 	if app.errorSummary != app.status || app.errorSummary == "" {
 		return
 	}
-	ui.Column(c).FillWidth().Padding(12).Gap(8).Background(theme.Surface.Mix(theme.Danger, 0.06)).Border(1, theme.Border.Mix(theme.Danger, 0.45)).Radius(theme.Radius).Children(func() {
-		ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Children(func() {
-			ui.Icon(c, actionIcons["warning"]).Size(20, 20).TextColor(theme.Danger)
-			ui.Column(c).Grow(1).Gap(3).Children(func() {
-				ui.Text(c, app.localized("连接失败：")+app.welcomeConnectionProfileName).Bold().TextColor(theme.Danger)
-				ui.Text(c, app.localized(app.errorSummary)).FillWidth()
+	ui.Column().Style(s.Width(s.Fill), s.Padding(12), s.Gap(8), s.Background(theme.Surface.Mix(theme.Danger, 0.06)), s.BorderWidth(1), s.BorderColor(theme.Border.Mix(theme.Danger, 0.45)), s.Radius(theme.Radius)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Gap(10), s.Align(s.Center)).Children(func() {
+			ui.Icon(actionIcons["warning"]).Style(s.Width(20), s.Height(20), s.TextColor(s.Palette.Danger))
+			ui.Column().Style(s.Grow(1), s.Gap(3)).Children(func() {
+				ui.Text(app.localized("连接失败：")+app.welcomeConnectionProfileName).Style(s.FontWeight(s.Bold), s.TextColor(s.Palette.Danger))
+				ui.Text(app.localized(app.errorSummary)).Style(s.Width(s.Fill))
 			})
-			retry := iconButton(c, app.localized("重试连接"), actionIcons["refresh"]).Size(32, 32).
-				BorderWidth(0).TextColor(theme.Accent).Background(theme.Surface.Mix(theme.Accent, 0.12)).
-				Disabled(app.busy || app.exporting || app.dialogOpen)
-			if retry.Hovered() {
-				retry.Background(theme.Surface.Mix(theme.Accent, 0.22))
-			}
-			if retry.Clicked() {
+			retry := iconButton(app.localized("重试连接"), actionIcons["refresh"]).Style(
+				s.Width(32), s.Height(32), s.BorderWidth(0), s.TextColor(s.Palette.Accent),
+				s.Background(theme.Surface.Mix(theme.Accent, 0.12)),
+				s.Hover(s.Background(theme.Surface.Mix(theme.Accent, 0.22))),
+			).Disabled(app.busy || app.exporting || app.dialogOpen)
+			retry.OnClick(func() {
 				app.retryWelcomeConnection()
-			}
-			close := iconButton(c, app.localized("关闭提示"), actionIcons["close"]).Size(32, 32).BorderWidth(0)
-			if close.Clicked() {
+				app.refreshUI()
+			})
+			close := iconButton(app.localized("关闭提示"), actionIcons["close"]).Style(s.Width(32), s.Height(32), s.BorderWidth(0))
+			close.OnClick(func() {
+				defer app.refreshUI()
 				app.dismissWelcomeConnectionFeedback()
-			}
+			})
 		})
 		if app.errorDetails != "" {
-			ui.Text(c, app.errorDetails).FillWidth().TextColor(theme.TextMuted).Selectable()
+			ui.Text(app.errorDetails).Style(s.Width(s.Fill), s.TextColor(s.Palette.TextMuted)).Selectable()
 		}
 	})
 }
 
-func (app *workbench) welcomeStat(c *ui.Context, label, value string, icon *ui.SVG) {
+func (app *workbench) welcomeStat(label, value string, icon *ui.SVG) {
+	c := ui.Current()
 	theme := c.Theme()
-	ui.Column(c).Grow(1).Padding(16, 18).Gap(10).Background(theme.Surface).Border(1, theme.Border).Radius(theme.Radius).Children(func() {
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+	ui.Column().Style(s.Grow(1), s.Padding(16, 18), s.Gap(10), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(theme.Radius)).Children(func() {
+		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 			if icon != nil {
-				ui.Icon(c, icon).Size(16, 16)
+				ui.Icon(icon).Style(s.Width(16), s.Height(16))
 			}
-			ui.Text(c, label).TextColor(theme.TextMuted)
+			ui.Text(label).Style(s.TextColor(s.Palette.TextMuted))
 		})
-		ui.Text(c, value).Bold().Role(ui.RoleHeading).Level(1)
+		ui.Text(value).Style(s.FontWeight(s.Bold)).Role(ui.RoleHeading).Level(1)
 	})
 }
 
-func (app *workbench) welcomeAction(c *ui.Context, label string, icon *ui.SVG, disabled bool, action func()) {
-	theme := c.Theme()
-	button := ui.Button(c, "").Label(label).FillWidth().Padding(10, 12).Background(theme.Surface).BorderWidth(0)
+func (app *workbench) welcomeAction(label string, icon *ui.SVG, disabled bool, action func()) {
+	button := ui.Button("").Label(label).Style(s.Width(s.Fill), s.Padding(10, 12), s.Background(s.Palette.Surface), s.BorderWidth(0))
 	button.Children(func() {
-		ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Children(func() {
-			ui.Icon(c, icon).Size(18, 18)
-			ui.Text(c, label).SingleLine()
+		ui.Row().Style(s.Width(s.Fill), s.Gap(10), s.Align(s.Center)).Children(func() {
+			ui.Icon(icon).Style(s.Width(18), s.Height(18))
+			ui.Text(label).Style(s.SingleLine(true))
 		})
 	})
 	button.Disabled(disabled)
-	if button.Clicked() {
+	button.OnClick(func() {
+		defer app.refreshUI()
 		action()
-	}
+	})
 }
 
 func (app *workbench) connectionWelcomeProfileDetail(profile preferences.ConnectionProfile) string {
@@ -262,36 +270,39 @@ func (app *workbench) welcomeHistory() []queryRecord {
 	return history
 }
 
-func (app *workbench) welcomeHistoryPanel(c *ui.Context, history []queryRecord) {
+func (app *workbench) welcomeHistoryPanel(history []queryRecord) {
+	c := ui.Current()
 	theme := c.Theme()
-	ui.Column(c).FillWidth().Background(theme.Surface).Border(1, theme.Border).Radius(theme.Radius).Children(func() {
-		ui.Row(c).FillWidth().Padding(12, 16).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Icon(c, actionIcons["history"]).Size(18, 18)
-			ui.Text(c, app.localized("历史查询")).Bold().Role(ui.RoleHeading).Level(2).Grow(1)
+	ui.Column().Style(s.Width(s.Fill), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(theme.Radius)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Padding(12, 16), s.Gap(8), s.Align(s.Center)).Children(func() {
+			ui.Icon(actionIcons["history"]).Style(s.Width(18), s.Height(18))
+			ui.Text(app.localized("历史查询")).Style(s.FontWeight(s.Bold), s.Grow(1)).Role(ui.RoleHeading).Level(2)
 			if len(history) > 0 {
-				more := ui.Button(c, app.localized("查看全部"))
-				if more.Clicked() {
+				more := ui.Button(app.localized("查看全部"))
+				more.OnClick(func() {
+					defer app.refreshUI()
 					app.openWelcomeHistory()
-				}
+				})
 			}
 		})
 		if len(history) == 0 {
-			ui.Text(c, app.localized("还没有查询记录。 ")).Padding(18, 16).TextColor(theme.TextMuted)
+			ui.Text(app.localized("还没有查询记录。 ")).Style(s.Padding(18, 16), s.TextColor(s.Palette.TextMuted))
 			return
 		}
 		for _, record := range history {
 			record := record
-			button := ui.Button(c, "").Label(shortSQL(record.SQL)).FillWidth().Padding(10, 16).Background(theme.Surface).BorderWidth(0)
+			button := ui.Button("").Label(shortSQL(record.SQL)).Style(s.Width(s.Fill), s.Padding(10, 16), s.Background(s.Palette.Surface), s.BorderWidth(0))
 			button.Children(func() {
-				ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
-					ui.Icon(c, actionIcons["query"]).Size(16, 16)
-					ui.Text(c, shortSQL(record.SQL)).Grow(1).SingleLine()
-					ui.Text(c, record.Started.Format("2006-01-02 15:04")).TextColor(theme.TextMuted).SingleLine()
+				ui.Row().Style(s.Width(s.Fill), s.Gap(12), s.Align(s.Center)).Children(func() {
+					ui.Icon(actionIcons["query"]).Style(s.Width(16), s.Height(16))
+					ui.Text(shortSQL(record.SQL)).Style(s.Grow(1), s.SingleLine(true))
+					ui.Text(record.Started.Format("2006-01-02 15:04")).Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 				})
 			})
-			if button.Clicked() {
+			button.OnClick(func() {
+				defer app.refreshUI()
 				app.openWelcomeHistorySQL(record.SQL)
-			}
+			})
 		}
 	})
 }
@@ -344,7 +355,8 @@ func (app *workbench) openWelcomeHistorySQL(statement string) {
 	app.status = app.localized("已将历史 SQL 放入查询工作区。")
 }
 
-func (app *workbench) sqlConnectionOverview(c *ui.Context) {
+func (app *workbench) sqlConnectionOverview() {
+	c := ui.Current()
 	theme := c.Theme()
 	driver := string(app.openedDriver)
 	profile := app.openedSQLProfile
@@ -387,38 +399,39 @@ func (app *workbench) sqlConnectionOverview(c *ui.Context) {
 		fields = append(fields, overviewField{"环境", app.localized(environmentLabel(app.openedEnvironment)), "tag"})
 	}
 
-	ui.Scroll(c).Fill().Children(func() {
-		ui.Column(c).FillWidth().AlignItems(ui.Center).Padding(24).Children(func() {
-			ui.Column(c).Width(680).MaxWidthPercent(100).Gap(14).Children(func() {
-				ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Children(func() {
+	ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Align(s.Center), s.Padding(24)).Children(func() {
+			ui.Column().Style(s.Width(680), s.MaxWidth(s.Percent(100)), s.Gap(14)).Children(func() {
+				ui.Row().Style(s.Width(s.Fill), s.Gap(10), s.Align(s.Center)).Children(func() {
 					if icon, color, ok := databaseicons.Icon(driver); ok {
-						ui.Icon(c, icon).Size(24, 24).TextColor(color).Tooltip(welcomeDriverLabel(driver))
+						ui.Icon(icon).Style(s.Width(24), s.Height(24), s.TextColor(color)).Tooltip(welcomeDriverLabel(driver))
 					}
-					ui.Text(c, name).Grow(1).MinWidth(0).FontSize(theme.FontSize + 6).Bold().Role(ui.RoleHeading).Level(1)
-					ui.Text(c, app.localized("已连接")).TextColor(theme.Success)
+					ui.Text(name).Style(s.Grow(1), s.MinWidth(0), s.FontSize(theme.FontSize+6), s.FontWeight(s.Bold)).Role(ui.RoleHeading).Level(1)
+					ui.Text(app.localized("已连接")).Style(s.TextColor(s.Palette.Success))
 				})
-				ui.Column(c).FillWidth().Padding(12, 16).Gap(10).
-					Background(theme.Surface).Border(1, theme.Border).Radius(theme.Radius).Children(func() {
+				ui.Column().Style(s.Width(s.Fill), s.Padding(12, 16), s.Gap(10), s.Background(s.Palette.
+					Surface), s.BorderWidth(1), s.BorderColor(s.Palette.
+					Border), s.Radius(theme.Radius)).Children(func() {
 					for _, field := range fields {
-						app.connectionOverviewField(c, field)
+						app.connectionOverviewField(field)
 					}
 				})
-				app.sqlSchemaOverview(c)
-				ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
-					ui.Spacer(c)
-					newQuery := iconPrimaryButton(c, app.localized("新建查询工作区"), actionIcons["query"]).Size(32, 32).Padding(6)
+				app.sqlSchemaOverview()
+				ui.Row().Style(s.Width(s.Fill), s.Gap(12), s.Align(s.Center)).Children(func() {
+					ui.Spacer()
+					newQuery := iconPrimaryButton(app.localized("新建查询工作区"), actionIcons["query"]).Style(s.Width(32), s.Height(32), s.Padding(6))
 					newQuery.Disabled(app.busy || app.exporting || app.dialogOpen)
-					if newQuery.Clicked() {
+					newQuery.OnClick(func() {
+						defer app.refreshUI()
 						app.addWorkspace()
-					}
+					})
 				})
 			})
 		})
 	})
 }
 
-func (app *workbench) sqlSchemaOverview(c *ui.Context) {
-	theme := c.Theme()
+func (app *workbench) sqlSchemaOverview() {
 	type objectCounts struct{ tables, views int }
 	counts := make(map[string]objectCounts)
 	for _, object := range app.objects {
@@ -433,24 +446,23 @@ func (app *workbench) sqlSchemaOverview(c *ui.Context) {
 		}
 		counts[object.Schema] = count
 	}
-	ui.Column(c).FillWidth().Gap(6).Children(func() {
-		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+	ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
 			label := "Schema 列表"
 			if app.openedDriver == connection.DriverMySQL {
 				label = "数据库列表"
 			}
-			ui.Text(c, app.localized(label)).Bold().Role(ui.RoleHeading).Level(2).Grow(1)
+			ui.Text(app.localized(label)).Style(s.FontWeight(s.Bold), s.Grow(1)).Role(ui.RoleHeading).Level(2)
 			if count := len(app.sqlNamespaces); count > 0 {
-				ui.Text(c, fmt.Sprint(count)).TextColor(theme.TextMuted)
+				ui.Text(fmt.Sprint(count)).Style(s.TextColor(s.Palette.TextMuted))
 			}
 		})
 		if len(app.sqlNamespaces) == 0 {
-			ui.Text(c, app.localized("暂无 Schema 信息")).TextColor(theme.TextMuted)
+			ui.Text(app.localized("暂无 Schema 信息")).Style(s.TextColor(s.Palette.TextMuted))
 			return
 		}
 		const rowHeight = 30
-		ui.List(c, nil, len(app.sqlNamespaces), func(i int) {
-			namespace := app.sqlNamespaces[i]
+		ui.List(app.sqlNamespaces, func(ns string) string { return ns }, func(namespace string, _ ui.ListRow) {
 			iconName := "schema"
 			if app.openedDriver == connection.DriverMySQL {
 				iconName = "database"
@@ -459,16 +471,20 @@ func (app *workbench) sqlSchemaOverview(c *ui.Context) {
 			if count, ok := counts[namespace]; ok {
 				details = fmt.Sprintf(app.localized("已加载：%d 表 · %d 视图"), count.tables, count.views)
 			}
-			button := app.overviewListButton(c, namespace, app.localized("切换到此数据库 / Schema"), iconName, namespace == app.sqlNamespace, details)
-			button.Height(rowHeight).Padding(0, 6).Disabled(app.busy || app.exporting || app.dialogOpen)
-			if button.Clicked() && (app.openedDriver == connection.DriverPostgreSQL || app.openedDriver == connection.DriverMySQL) {
-				app.switchSQLNamespace(namespace)
-			}
-		}).FillWidth().Height(float32(min(len(app.sqlNamespaces), 6) * rowHeight))
+			button := app.overviewListButton(namespace, app.localized("切换到此数据库 / Schema"), iconName, namespace == app.sqlNamespace, details)
+			button.Style(s.Height(rowHeight), s.Padding(0, 6)).Disabled(app.busy || app.exporting || app.dialogOpen)
+			button.OnClick(func() {
+				if app.openedDriver == connection.DriverPostgreSQL || app.openedDriver == connection.DriverMySQL {
+					app.switchSQLNamespace(namespace)
+					app.refreshUI()
+				}
+			})
+		}).Style(s.Width(s.Fill), s.Height(float32(min(len(app.sqlNamespaces), 6)*rowHeight)))
 	})
 }
 
-func (app *workbench) sqlNamespaceOverview(c *ui.Context, namespace string) {
+func (app *workbench) sqlNamespaceOverview(namespace string) {
+	c := ui.Current()
 	theme := c.Theme()
 	objects := make([]connection.Object, 0)
 	tables, views := 0, 0
@@ -493,36 +509,36 @@ func (app *workbench) sqlNamespaceOverview(c *ui.Context, namespace string) {
 		kind = "数据库概览"
 		iconName = "database"
 	}
-	ui.Scroll(c).Fill().Children(func() {
-		ui.Column(c).FillWidth().AlignItems(ui.Center).Padding(24).Children(func() {
-			ui.Column(c).Width(760).MaxWidthPercent(100).Gap(14).Children(func() {
-				ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Children(func() {
+	ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Align(s.Center), s.Padding(24)).Children(func() {
+			ui.Column().Style(s.Width(760), s.MaxWidth(s.Percent(100)), s.Gap(14)).Children(func() {
+				ui.Row().Style(s.Width(s.Fill), s.Gap(10), s.Align(s.Center)).Children(func() {
 					if icon := treeItemIcons[iconName]; icon != nil {
-						ui.Icon(c, icon).Size(24, 24).Shrink(0).TextColor(treeItemIconColors[iconName])
+						ui.Icon(icon).Style(s.Width(24), s.Height(24), s.NoShrink(true), s.TextColor(treeItemIconColors[iconName]))
 					}
-					ui.Column(c).Grow(1).Gap(2).Children(func() {
-						ui.Text(c, namespace).FontSize(theme.FontSize + 6).Bold().Role(ui.RoleHeading).Level(1)
-						ui.Text(c, app.localized(kind)+" · "+app.openedLabel).TextColor(theme.TextMuted).SingleLine()
+					ui.Column().Style(s.Grow(1), s.Gap(2)).Children(func() {
+						ui.Text(namespace).Style(s.FontSize(theme.FontSize+6), s.FontWeight(s.Bold)).Role(ui.RoleHeading).Level(1)
+						ui.Text(app.localized(kind)+" · "+app.openedLabel).Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 					})
-					ui.Text(c, fmt.Sprintf(app.localized("已加载：%d 表 · %d 视图"), tables, views)).TextColor(theme.TextMuted)
+					ui.Textf(app.localized("已加载：%d 表 · %d 视图"), tables, views).Style(s.TextColor(s.Palette.TextMuted))
 				})
-				ui.Row(c).FillWidth().Gap(12).Children(func() {
+				ui.Row().Style(s.Width(s.Fill), s.Gap(12)).Children(func() {
 					for _, field := range []overviewField{
 						{"主机 / Endpoint", profileEndpoint(app.openedSQLProfile), "plug"},
 						{"访问模式", app.localized(access), "shield"},
 					} {
-						ui.Column(c).Grow(1).Padding(12, 16).Gap(8).Background(theme.Surface).Border(1, theme.Border).Radius(theme.Radius).Children(func() {
-							app.connectionOverviewField(c, field)
+						ui.Column().Style(s.Grow(1), s.Padding(12, 16), s.Gap(8), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(theme.Radius)).Children(func() {
+							app.connectionOverviewField(field)
 						})
 					}
 				})
-				ui.Column(c).FillWidth().Gap(6).Padding(12, 16).Background(theme.Surface).Border(1, theme.Border).Radius(theme.Radius).Children(func() {
-					ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-						ui.Text(c, app.localized("表和视图")).Bold().Role(ui.RoleHeading).Level(2).Grow(1)
-						ui.Text(c, fmt.Sprint(len(objects))).TextColor(theme.TextMuted)
+				ui.Column().Style(s.Width(s.Fill), s.Gap(6), s.Padding(12, 16), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(theme.Radius)).Children(func() {
+					ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
+						ui.Text(app.localized("表和视图")).Style(s.FontWeight(s.Bold), s.Grow(1)).Role(ui.RoleHeading).Level(2)
+						ui.Text(fmt.Sprint(len(objects))).Style(s.TextColor(s.Palette.TextMuted))
 					})
 					if len(objects) == 0 {
-						ui.Text(c, app.localized("此数据库或 Schema 暂无已加载的表和视图。")).TextColor(theme.TextMuted)
+						ui.Text(app.localized("此数据库或 Schema 暂无已加载的表和视图。")).Style(s.TextColor(s.Palette.TextMuted))
 						return
 					}
 					for _, object := range objects {
@@ -531,11 +547,12 @@ func (app *workbench) sqlNamespaceOverview(c *ui.Context, namespace string) {
 						if object.Type != "table" {
 							typeLabel = "视图"
 						}
-						button := app.overviewListButton(c, object.Name, app.localized("查看数据"), sqlObjectIcon(object.Type), false, app.localized(typeLabel))
+						button := app.overviewListButton(object.Name, app.localized("查看数据"), sqlObjectIcon(object.Type), false, app.localized(typeLabel))
 						button.Disabled(app.busy || app.exporting || app.dialogOpen)
-						if button.Clicked() {
+						button.OnClick(func() {
+							defer app.refreshUI()
 							app.browseObjectData(object)
-						}
+						})
 					}
 				})
 			})
@@ -543,7 +560,8 @@ func (app *workbench) sqlNamespaceOverview(c *ui.Context, namespace string) {
 	})
 }
 
-func (app *workbench) mongoConnectionOverview(c *ui.Context) {
+func (app *workbench) mongoConnectionOverview() {
+	c := ui.Current()
 	id := app.openedConnectionID
 	live := app.liveConnections[id]
 	app.readMongoOverview(id, live)
@@ -564,35 +582,39 @@ func (app *workbench) mongoConnectionOverview(c *ui.Context) {
 	if version == "" {
 		version = app.localized("不可读取")
 	}
-	ui.Scroll(c).Fill().Children(func() {
-		ui.Column(c).FillWidth().Padding(24).AlignItems(ui.Center).Children(func() {
-			ui.Column(c).Width(680).MaxWidthPercent(100).Gap(12).Children(func() {
-				ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Children(func() {
+	ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Padding(24), s.Align(s.Center)).Children(func() {
+			ui.Column().Style(s.Width(680), s.MaxWidth(s.Percent(100)), s.Gap(12)).Children(func() {
+				ui.Row().Style(s.Width(s.Fill), s.Gap(10), s.Align(s.Center)).Children(func() {
 					if icon, color, ok := databaseicons.Icon("mongodb"); ok {
-						ui.Icon(c, icon).Size(24, 24).TextColor(color)
+						ui.Icon(icon).Style(s.Width(24), s.Height(24), s.TextColor(color))
 					}
-					ui.Text(c, name).Grow(1).MinWidth(0).FontSize(theme.FontSize + 6).Bold().Role(ui.RoleHeading).Level(1)
-					ui.Text(c, app.localized("已连接")).TextColor(theme.Success)
+					ui.Text(name).Style(s.Grow(1), s.MinWidth(0), s.FontSize(theme.FontSize+6), s.FontWeight(s.Bold)).Role(ui.RoleHeading).Level(1)
+					ui.Text(app.localized("已连接")).Style(s.TextColor(s.Palette.Success))
 				})
 				for _, field := range []overviewField{
 					{"主机 / Endpoint", profileEndpoint(live.profile), "plug"},
 					{"数据库版本", version, "info"},
 					{"部署类型", topology, "network"},
 				} {
-					app.connectionOverviewField(c, field)
+					app.connectionOverviewField(field)
 				}
-				ui.Text(c, app.localized("选择数据库和集合。文档结果按需加载。")).TextColor(theme.TextMuted)
+				ui.Text(app.localized("选择数据库和集合。文档结果按需加载。")).Style(s.TextColor(s.Palette.TextMuted))
 				if app.mongoSelectedDB != "" {
-					ui.Text(c, fmt.Sprintf(app.localized("%s · %d 个可见集合"), app.mongoSelectedDB, len(app.mongoCollections))).Bold()
+					ui.Textf(app.localized("%s · %d 个可见集合"), app.mongoSelectedDB, len(app.mongoCollections)).Style(s.FontWeight(s.Bold))
 				}
 				if len(app.mongoDatabases) > 0 {
-					ui.Text(c, app.localized("可见数据库")).Bold().Role(ui.RoleHeading).Level(2)
+					ui.Text(app.localized("可见数据库")).Style(s.FontWeight(s.Bold)).Role(ui.RoleHeading).Level(2)
 					for _, database := range app.mongoDatabases {
-						button := app.overviewListButton(c, database, app.localized("切换到此数据库"), "database", database == app.mongoSelectedDB, "")
+						db := database
+						button := app.overviewListButton(db, app.localized("切换到此数据库"), "database", db == app.mongoSelectedDB, "")
 						button.Disabled(app.busy || app.exporting || app.dialogOpen)
-						if button.Clicked() && database != app.mongoSelectedDB {
-							app.selectMongoDatabase(database)
-						}
+						button.OnClick(func() {
+							if db != app.mongoSelectedDB {
+								app.selectMongoDatabase(db)
+								app.refreshUI()
+							}
+						})
 					}
 				}
 			})
@@ -600,32 +622,34 @@ func (app *workbench) mongoConnectionOverview(c *ui.Context) {
 	})
 }
 
-func (app *workbench) mongoDatabaseOverview(c *ui.Context) {
+func (app *workbench) mongoDatabaseOverview() {
+	c := ui.Current()
 	theme := c.Theme()
 	name := app.mongoSelectedDB
-	ui.Scroll(c).Fill().Children(func() {
-		ui.Column(c).FillWidth().AlignItems(ui.Center).Padding(24).Children(func() {
-			ui.Column(c).Width(680).MaxWidthPercent(100).Gap(12).Children(func() {
-				ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Children(func() {
-					ui.Icon(c, treeItemIcons["database"]).Size(24, 24).TextColor(treeItemIconColors["database"])
-					ui.Column(c).Grow(1).Gap(2).Children(func() {
-						ui.Text(c, name).FontSize(theme.FontSize + 6).Bold().Role(ui.RoleHeading).Level(1)
-						ui.Text(c, app.openedLabel).TextColor(theme.TextMuted).SingleLine()
+	ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Align(s.Center), s.Padding(24)).Children(func() {
+			ui.Column().Style(s.Width(680), s.MaxWidth(s.Percent(100)), s.Gap(12)).Children(func() {
+				ui.Row().Style(s.Width(s.Fill), s.Gap(10), s.Align(s.Center)).Children(func() {
+					ui.Icon(treeItemIcons["database"]).Style(s.Width(24), s.Height(24), s.TextColor(treeItemIconColors["database"]))
+					ui.Column().Style(s.Grow(1), s.Gap(2)).Children(func() {
+						ui.Text(name).Style(s.FontSize(theme.FontSize+6), s.FontWeight(s.Bold)).Role(ui.RoleHeading).Level(1)
+						ui.Text(app.openedLabel).Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 					})
-					ui.Text(c, fmt.Sprintf(app.localized("%d 个可见集合"), len(app.mongoCollections))).TextColor(theme.TextMuted)
+					ui.Textf(app.localized("%d 个可见集合"), len(app.mongoCollections)).Style(s.TextColor(s.Palette.TextMuted))
 				})
-				ui.Column(c).FillWidth().Gap(6).Padding(12, 16).Background(theme.Surface).Border(1, theme.Border).Radius(theme.Radius).Children(func() {
-					ui.Text(c, app.localized("集合列表")).Bold().Role(ui.RoleHeading).Level(2)
+				ui.Column().Style(s.Width(s.Fill), s.Gap(6), s.Padding(12, 16), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(theme.Radius)).Children(func() {
+					ui.Text(app.localized("集合列表")).Style(s.FontWeight(s.Bold)).Role(ui.RoleHeading).Level(2)
 					if len(app.mongoCollections) == 0 {
-						ui.Text(c, app.localized("此数据库没有可见集合。")).TextColor(theme.TextMuted)
+						ui.Text(app.localized("此数据库没有可见集合。")).Style(s.TextColor(s.Palette.TextMuted))
 						return
 					}
 					for _, collection := range app.mongoCollections {
-						button := app.overviewListButton(c, collection, app.localized("浏览集合"), "table", false, "")
+						button := app.overviewListButton(collection, app.localized("浏览集合"), "table", false, "")
 						button.Disabled(app.busy || app.exporting || app.dialogOpen)
-						if button.Clicked() {
+						button.OnClick(func() {
+							defer app.refreshUI()
 							app.selectMongoCollection(collection)
-						}
+						})
 					}
 				})
 			})
@@ -633,27 +657,29 @@ func (app *workbench) mongoDatabaseOverview(c *ui.Context) {
 	})
 }
 
-func (app *workbench) overviewListButton(c *ui.Context, label, tooltip, iconName string, selected bool, details string) ui.Element {
-	theme := c.Theme()
-	button := ui.Button(c, "").Label(label).FillWidth().Height(34).Padding(6, 8).
-		Background(ui.Transparent).BorderWidth(0).Tooltip(tooltip)
-	if selected || button.Hovered() {
-		button.Background(theme.SurfaceHover)
+func (app *workbench) overviewListButton(label, tooltip, iconName string, selected bool, details string) ui.Element {
+	bg := s.Transparent
+	if selected {
+		bg = s.Palette.SurfaceHover
 	}
+	button := ui.Button("").Label(label).Style(
+		s.Width(s.Fill), s.Height(34), s.Padding(6, 8), s.Background(bg), s.BorderWidth(0),
+		s.Hover(s.Background(s.Palette.SurfaceHover)),
+	).Tooltip(tooltip)
 	button.Children(func() {
-		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
 			if icon := treeItemIcons[iconName]; icon != nil {
-				ui.Icon(c, icon).Size(16, 16).Shrink(0).TextColor(treeItemIconColors[iconName])
+				ui.Icon(icon).Style(s.Width(16), s.Height(16), s.NoShrink(true), s.TextColor(treeItemIconColors[iconName]))
 			}
-			text := ui.Text(c, label).Grow(1).MinWidth(0).SingleLine().Ellipsis("…").TextColor(theme.Text)
+			text := ui.Text(label).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"), s.TextColor(s.Palette.Text))
 			if selected {
-				text.Bold()
+				text.Style(s.FontWeight(s.Bold))
 			}
 			if details != "" {
-				ui.Text(c, details).TextColor(theme.TextMuted).SingleLine()
+				ui.Text(details).Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 			}
 			if selected {
-				ui.Icon(c, actionIcons["check"]).Size(16, 16).Shrink(0).TextColor(theme.Accent)
+				ui.Icon(actionIcons["check"]).Style(s.Width(16), s.Height(16), s.NoShrink(true), s.TextColor(s.Palette.Accent))
 			}
 		})
 	})
@@ -662,15 +688,15 @@ func (app *workbench) overviewListButton(c *ui.Context, label, tooltip, iconName
 
 type overviewField struct{ label, value, icon string }
 
-func (app *workbench) connectionOverviewField(c *ui.Context, field overviewField) {
+func (app *workbench) connectionOverviewField(field overviewField) {
 	if field.value == "" {
 		return
 	}
 	label := app.localized(field.label)
-	row := ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Role(ui.RoleGroup).Label(label)
+	row := ui.Row().Style(s.Width(s.Fill), s.Gap(10), s.Align(s.Center)).Role(ui.RoleGroup).Label(label)
 	row.Children(func() {
-		ui.Icon(c, actionIcons[field.icon]).Size(18, 18).Shrink(0).TextColor(c.Theme().TextMuted).Tooltip(label)
-		ui.Text(c, field.value).Grow(1).MinWidth(0).Selectable()
-		app.copyFieldButton(c, row, label, field.value, writeClipboardText)
+		ui.Icon(actionIcons[field.icon]).Style(s.Width(18), s.Height(18), s.NoShrink(true), s.TextColor(s.Palette.TextMuted)).Tooltip(label)
+		ui.Text(field.value).Style(s.Grow(1), s.MinWidth(0)).Selectable()
+		app.copyFieldButton(row, label, field.value, writeClipboardText)
 	})
 }

@@ -56,6 +56,15 @@ func (connector Connector) Connect(ctx context.Context) (connection.Connection, 
 	if err != nil {
 		return nil, err
 	}
+	if config.TLS != nil {
+		if pair, hasPair, certErr := connection.LoadClientCertificate(connector.Vault, connector.Profile.TLSCertRef, connector.Profile.TLSKeyRef); certErr != nil {
+			return nil, certErr
+		} else if hasPair {
+			config.TLS.Certificates = []tls.Certificate{pair}
+		}
+	}
+	effectiveTimeout := connection.EffectiveConnectTimeout(ctx, connectTimeout)
+	config.Timeout = effectiveTimeout
 	driverConnector, err := mysqldriver.NewConnector(config)
 	if err != nil {
 		return nil, redactError("configure MySQL connection", err, config.Passwd)
@@ -65,7 +74,7 @@ func (connector Connector) Connect(ctx context.Context) (connection.Connection, 
 	db.SetMaxIdleConns(1)
 	db.SetConnMaxLifetime(4 * time.Minute)
 
-	pingCtx, cancel := context.WithTimeout(ctx, connectTimeout)
+	pingCtx, cancel := context.WithTimeout(ctx, effectiveTimeout)
 	defer cancel()
 	if err := db.PingContext(pingCtx); err != nil {
 		_ = db.Close()
@@ -519,14 +528,7 @@ func (store *Store) Export(ctx context.Context, statement string, format sqlstre
 		return 0, redactError("run MySQL export query", err, config.Passwd)
 	}
 	defer cursor.Close()
-	switch format {
-	case sqlstream.CSV:
-		return sqlstream.WriteCSV(output, cursor.Columns(), cursor)
-	case sqlstream.JSON:
-		return sqlstream.WriteJSON(output, cursor.Columns(), cursor)
-	default:
-		return 0, fmt.Errorf("unsupported export format %d", format)
-	}
+	return sqlstream.WriteExport(output, format, "query_results", cursor.Columns(), cursor)
 }
 
 func (store *Store) password() string {

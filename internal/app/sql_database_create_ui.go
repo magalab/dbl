@@ -1,35 +1,42 @@
 package app
 
-import "github.com/egoist/mygo/ui"
+import (
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
 
-func (app *workbench) sqlDatabaseCreateModal(c *ui.Context) {
-	if ui.Modal(c, &app.sqlDatabaseCreateOpen, func() {
-		ui.Column(c).Width(440).MaxHeightPercent(80).Padding(14).Gap(12).Children(func() {
-			ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-				ui.Text(c, app.localized("新建数据库")).Bold().Role(ui.RoleHeading).Level(2).Grow(1)
-				close := iconButton(c, app.localized("关闭"), actionIcons["close"]).Size(30, 30).Padding(4)
-				if close.Clicked() {
+func (app *workbench) sqlDatabaseCreateModal() {
+	app.dialog(&app.sqlDatabaseCreateOpen, func() {
+		app.closeSQLDatabaseCreator()
+	}, func(_ ui.Element) {
+		ui.Column().Style(s.Width(440), s.MaxHeight(s.Percent(80)), s.Padding(14), s.Gap(12)).Children(func() {
+			ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+				ui.Text(app.localized("新建数据库")).Style(s.FontWeight(s.Bold), s.Grow(1)).Role(ui.RoleHeading).Level(2)
+				close := iconButton(app.localized("关闭"), actionIcons["close"]).Style(s.Width(30), s.Height(30), s.Padding(4))
+				close.OnClick(func() {
 					app.closeSQLDatabaseCreator()
-				}
+					app.refreshUI()
+				})
 			})
-			ui.Text(c, app.localized("在当前连接中新建一个数据库。创建后可从连接树刷新并打开。 ")).TextColor(c.Theme().TextMuted)
-			name := ui.TextInput(c, &app.sqlDatabaseCreateName).FillWidth().Placeholder(app.localized("数据库名称")).Label(app.localized("数据库名称"))
+			ui.Text(app.localized("在当前连接中新建一个数据库。创建后可从连接树刷新并打开。 ")).Style(s.TextColor(s.Palette.TextMuted))
+			name := app.textInput(&app.sqlDatabaseCreateName).Placeholder(app.localized("数据库名称")).Style(s.Width(s.Fill)).Label(app.localized("数据库名称"))
 			name.Disabled(app.busy || app.exporting)
-			ui.Row(c).Gap(8).Children(func() {
-				ui.Spacer(c).Grow(1)
-				cancel := ui.Button(c, app.localized("取消"))
+			name.OnChange(func() { app.refreshUI() })
+			ui.Row().Style(s.Gap(8)).Children(func() {
+				ui.Spacer().Style(s.Grow(1))
+				cancel := ui.Button(app.localized("取消"))
 				cancel.Disabled(app.busy || app.exporting)
-				if cancel.Clicked() {
+				cancel.OnClick(func() {
 					app.closeSQLDatabaseCreator()
-				}
-				create := ui.PrimaryButton(c, app.localized("创建数据库"))
+					app.refreshUI()
+				})
+				create := ui.PrimaryButton(app.localized("创建数据库"))
 				create.Disabled(app.busy || app.exporting || app.openedReadOnly || app.sqlDatabaseCreateName == "")
-				if create.Clicked() {
+				create.OnClick(func() {
 					app.confirmSQLDatabaseCreate()
-				}
+					app.refreshUI()
+				})
 			})
 		})
-	}).Dismissed() {
-		app.closeSQLDatabaseCreator()
-	}
+	})
 }

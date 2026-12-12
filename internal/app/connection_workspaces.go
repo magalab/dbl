@@ -3,7 +3,6 @@ package app
 import (
 	"time"
 
-	"github.com/egoist/mygo/ui"
 	"github.com/magalab/dbl/internal/connection"
 )
 
@@ -175,12 +174,8 @@ func (app *workbench) restoreRedisWorkspaceState(workspace *queryWorkspace) {
 	app.redisEntryFilter = workspace.redisEntryFilter
 }
 
-func cloneRedisKeySelection(source ui.Selection[string]) ui.Selection[string] {
-	var result ui.Selection[string]
-	for key := range source.All() {
-		result.Add(key)
-	}
-	return result
+func cloneRedisKeySelection(source stringSelection) stringSelection {
+	return source.Clone()
 }
 
 func cloneRedisKeyMetadata(source map[string]connection.KeyInfo) map[string]connection.KeyInfo {

@@ -41,6 +41,17 @@ func NewMigratingLocal(dir string) (*Vault, error) {
 	return New(&migratingBackend{local: local, legacy: systemBackend{}}), nil
 }
 
+// NewMigratingSystem prefers the OS credential store and transparently falls
+// back to (and migrates from) the local encrypted vault in dir when the OS
+// keychain is unavailable or does not yet hold an existing secret.
+func NewMigratingSystem(dir string) (*Vault, error) {
+	local, err := newLocalBackend(dir)
+	if err != nil {
+		return nil, err
+	}
+	return New(&fallbackBackend{primary: systemBackend{}, fallback: local}), nil
+}
+
 type localBackend struct {
 	dir string
 	key []byte
@@ -265,4 +276,52 @@ func (backend *migratingBackend) Get(account string) ([]byte, error) {
 
 func (backend *migratingBackend) Delete(account string) error {
 	return backend.local.Delete(account)
+}
+
+type fallbackBackend struct {
+	primary  Backend
+	fallback Backend
+	mu       sync.Mutex
+}
+
+func (backend *fallbackBackend) Set(account string, secret []byte) error {
+	backend.mu.Lock()
+	defer backend.mu.Unlock()
+	if err := backend.primary.Set(account, secret); err == nil {
+		return nil
+	}
+	return backend.fallback.Set(account, secret)
+}
+
+func (backend *fallbackBackend) Get(account string) ([]byte, error) {
+	backend.mu.Lock()
+	defer backend.mu.Unlock()
+	secret, err := backend.primary.Get(account)
+	if err == nil {
+		return secret, nil
+	}
+	fallbackSecret, fallbackErr := backend.fallback.Get(account)
+	if fallbackErr != nil {
+		if errors.Is(fallbackErr, ErrNotFound) {
+			return nil, ErrNotFound
+		}
+		return nil, fallbackErr
+	}
+	// Best-effort migration into primary when available.
+	_ = backend.primary.Set(account, fallbackSecret)
+	return fallbackSecret, nil
+}
+
+func (backend *fallbackBackend) Delete(account string) error {
+	backend.mu.Lock()
+	defer backend.mu.Unlock()
+	errPrimary := backend.primary.Delete(account)
+	errFallback := backend.fallback.Delete(account)
+	if errPrimary == nil || errFallback == nil {
+		return nil
+	}
+	if errors.Is(errPrimary, ErrNotFound) && errors.Is(errFallback, ErrNotFound) {
+		return ErrNotFound
+	}
+	return errFallback
 }

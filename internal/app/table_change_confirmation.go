@@ -11,7 +11,7 @@ func (app *workbench) setTableChangeConfirmationEnabled(enabled bool) {
 	revision := app.preferenceRevision
 	go func() {
 		err := store.SetSkipTableChangeConfirmation(!enabled, revision)
-		app.window.Update(func() {
+		app.updateUI(func() {
 			if app.preferences != store {
 				return
 			}

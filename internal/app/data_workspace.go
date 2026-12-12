@@ -1,8 +1,7 @@
 package app
 
 import (
-	"fmt"
-
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/magalab/dbl/internal/connection"
 )
@@ -117,68 +116,70 @@ func (app *workbench) openDataSQLQuery() {
 	}
 }
 
-func (app *workbench) dataWorkspace(c *ui.Context) {
+func (app *workbench) dataWorkspace() {
 	object := app.activeQuery.dataObject
-	c.OnShortcut(ui.Cmd, ui.KeyS, func() {
+	ui.Shortcut(ui.Cmd, ui.KeyS, func() {
 		app.saveDataWorkspaceChanges(app.activeQuery)
+		app.refreshUI()
 	})
 	if app.activeQuery.dataCellEditing && !app.dialogOpen {
 		workspace := app.activeQuery
-		c.OnShortcut(0, ui.KeyEscape, func() {
+		ui.Shortcut(0, ui.KeyEscape, func() {
 			app.cancelDataCellEdit(workspace)
+			app.refreshUI()
 		})
 	}
 	if app.activeQuery.dataConnectionID == app.openedConnectionID && app.activeQuery.dataColumnsFor != app.openedConnectionID && app.store != nil {
 		app.loadDataWorkspaceColumns(app.activeQuery)
 	}
-	ui.Row(c).FillWidth().Padding(10, 14).Gap(10).AlignItems(ui.Center).Children(func() {
+	ui.Row().Style(s.Width(s.Fill), s.Padding(10, 14), s.Gap(10), s.Align(s.Center)).Children(func() {
 		if icon := treeItemIcons["table"]; icon != nil {
-			ui.Icon(c, icon).Size(18, 18)
+			ui.Icon(icon).Style(s.Width(18), s.Height(18))
 		}
-		ui.Text(c, app.localized("数据")).Bold().Role(ui.RoleHeading).Level(1)
+		ui.Text(app.localized("数据")).Style(s.FontWeight(s.Bold)).Role(ui.RoleHeading).Level(1)
 		breadcrumb := app.dataWorkspaceConnectionLabel(app.activeQuery)
 		if object.Schema != "" {
 			breadcrumb += " / " + object.Schema
 		}
 		breadcrumb += " / " + object.Name
-		ui.Text(c, breadcrumb).TextColor(c.Theme().TextMuted).SingleLine()
+		ui.Text(breadcrumb).Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 		if len(app.activeQuery.dataColumns) > 0 {
-			ui.Text(c, fmt.Sprintf("%d %s", len(app.activeQuery.dataColumns), app.localized("字段"))).TextColor(c.Theme().TextMuted).SingleLine()
+			ui.Textf("%d %s", len(app.activeQuery.dataColumns), app.localized("字段")).Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 		}
-		ui.Spacer(c)
-		refresh := iconButton(c, app.localized("刷新数据"), actionIcons["refresh"])
-		refresh.Size(32, 32).Padding(5)
+		ui.Spacer()
+		refresh := iconButton(app.localized("刷新数据"), actionIcons["refresh"]).Style(s.Width(32), s.Height(32), s.Padding(5))
 		refresh.Disabled(app.busy || app.exporting || app.dialogOpen || app.store == nil || app.activeQuery.dataConnectionID != app.openedConnectionID || len(app.activeQuery.dataChanges) > 0)
-		if refresh.Clicked() {
+		refresh.OnClick(func() {
 			app.refreshDataWorkspace()
-		}
-		query := iconButton(c, app.localized("在查询中打开"), actionIcons["query"])
-		query.Size(32, 32).Padding(5)
+			app.refreshUI()
+		})
+		query := iconButton(app.localized("在查询中打开"), actionIcons["query"]).Style(s.Width(32), s.Height(32), s.Padding(5))
 		query.Disabled(app.busy || app.exporting || app.dialogOpen || app.store == nil || app.activeQuery.dataConnectionID != app.openedConnectionID)
-		if query.Clicked() {
+		query.OnClick(func() {
 			app.openDataSQLQuery()
-		}
+			app.refreshUI()
+		})
 	})
 	if object.Type == "table" {
-		ui.Column(c).FillWidth().Padding(4, 12).Gap(4).Children(func() {
-			ui.Row(c).FillWidth().Gap(8).Children(func() {
-				app.dataEditToolbar(c, app.activeQuery)
+		ui.Column().Style(s.Width(s.Fill), s.Padding(4, 12), s.Gap(4)).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+				app.dataEditToolbar(app.activeQuery)
 			})
-			app.dataInsertToolbar(c, app.activeQuery)
+			app.dataInsertToolbar(app.activeQuery)
 		})
 	}
 	if app.activeQuery.dataConnectionID != app.openedConnectionID {
-		ui.Text(c, app.localized("当前数据结果属于另一连接；切换回来源连接后才能刷新或打开查询。 ")).TextColor(c.Theme().Warning).Padding(8, 12)
+		ui.Text(app.localized("当前数据结果属于另一连接；切换回来源连接后才能刷新或打开查询。 ")).Style(s.TextColor(s.Palette.Warning), s.Padding(8, 12))
 	}
 	if app.activeQuery.dataColumnsLoading {
-		ui.Text(c, app.localized("正在读取表结构…")).TextColor(c.Theme().TextMuted).Padding(8, 12)
+		ui.Text(app.localized("正在读取表结构…")).Style(s.TextColor(s.Palette.TextMuted), s.Padding(8, 12))
 	} else if app.activeQuery.dataColumnsError != "" {
-		ui.Text(c, app.localized("读取表结构失败：")+app.activeQuery.dataColumnsError).TextColor(c.Theme().Danger).Padding(8, 12)
+		ui.Text(app.localized("读取表结构失败：")+app.activeQuery.dataColumnsError).Style(s.TextColor(s.Palette.Danger), s.Padding(8, 12))
 	} else if object.Type == "table" && !app.busy && !app.activeQuery.dataColumnsLoading && app.activeQuery.dataColumnsFor == app.activeQuery.dataConnectionID && len(dataWorkspaceResultColumns(app.activeQuery)) > 0 && !dataHasVisiblePrimaryKey(app.activeQuery) {
-		ui.Text(c, app.localized("此表没有可用的主键列；可以新增行，但不能安全地原地修改或删除现有行。 ")).TextColor(c.Theme().TextMuted).Padding(8, 12)
+		ui.Text(app.localized("此表没有可用的主键列；可以新增行，但不能安全地原地修改或删除现有行。 ")).Style(s.TextColor(s.Palette.TextMuted), s.Padding(8, 12))
 	}
-	app.dataChangesPanel(c, app.activeQuery)
-	app.resultTable(c)
+	app.dataChangesPanel(app.activeQuery)
+	app.resultTable()
 }
 
 func (app *workbench) dataWorkspaceConnectionLabel(workspace *queryWorkspace) string {

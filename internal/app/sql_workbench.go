@@ -9,7 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/egoist/mygo/ui"
 	"github.com/magalab/dbl/internal/connection"
 	mysqladapter "github.com/magalab/dbl/internal/mysql"
 	"github.com/magalab/dbl/internal/postgresql"
@@ -114,7 +113,7 @@ func (app *workbench) openSQLite(access sqlite.AccessMode) {
 				version, _ = source.SQLVersion(ctx)
 			}
 		}
-		app.window.Update(func() {
+		app.updateUI(func() {
 			app.busy = false
 			app.finishWelcomeConnectionAttempt(openedProfileID, err)
 			if err != nil {
@@ -137,7 +136,6 @@ func (app *workbench) openSQLite(access sqlite.AccessMode) {
 			app.objectCursorType = objectPage.NextType
 			app.objectCursorName = objectPage.NextName
 			app.objectsHasMore = objectPage.HasMore
-			app.objectList = ui.ListState{}
 			app.selectedObject = ""
 			app.selectedType = ""
 			app.selectedSQL = ""
@@ -296,7 +294,7 @@ func (app *workbench) openRemoteSQLProfile(profile preferences.ConnectionProfile
 		if oldCursor != nil {
 			_ = oldCursor.Close()
 		}
-		ctx, cancel := app.withTaskTimeout(20 * time.Second)
+		ctx, cancel := app.withTaskTimeout(app.connectTimeoutDuration())
 		defer cancel()
 		adapter, err := connector.Connect(ctx)
 		var store connection.SQL
@@ -327,7 +325,7 @@ func (app *workbench) openRemoteSQLProfile(profile preferences.ConnectionProfile
 		if err != nil && adapter != nil {
 			_ = adapter.Close()
 		}
-		app.window.Update(func() {
+		app.updateUI(func() {
 			app.busy = false
 			app.finishWelcomeConnectionAttempt(profile.ID, err)
 			if err != nil {
@@ -346,7 +344,6 @@ func (app *workbench) openRemoteSQLProfile(profile preferences.ConnectionProfile
 			app.objectCursorType = objectPage.NextType
 			app.objectCursorName = objectPage.NextName
 			app.objectsHasMore = objectPage.HasMore
-			app.objectList = ui.ListState{}
 			app.selectedObject = ""
 			app.selectedType = ""
 			app.selectedSQL = ""
@@ -436,7 +433,6 @@ func (app *workbench) closeConnection() {
 	app.objectCursorType = ""
 	app.objectCursorName = ""
 	app.objectsHasMore = false
-	app.objectList = ui.ListState{}
 	app.selectedObject = ""
 	app.selectedType = ""
 	app.selectedSQL = ""
@@ -482,7 +478,7 @@ func (app *workbench) closeConnection() {
 		if live.connection != nil {
 			err = live.connection.Close()
 		}
-		app.window.Update(func() {
+		app.updateUI(func() {
 			app.busy = false
 			if err != nil {
 				app.reportError("关闭数据库连接失败", err)
@@ -505,7 +501,7 @@ func (app *workbench) loadMoreObjects() {
 		ctx, cancel := app.withTaskTimeout(5 * time.Second)
 		defer cancel()
 		page, err := store.Objects(ctx, afterSchema, afterType, afterName, sqliteObjectPageSize)
-		app.window.Update(func() {
+		app.updateUI(func() {
 			app.busy = false
 			if app.store != store {
 				return
@@ -560,7 +556,7 @@ func (app *workbench) inspectTableColumns(object connection.Object) {
 		ctx, cancel := app.withTaskTimeout(5 * time.Second)
 		defer cancel()
 		columns, err := store.Columns(ctx, object.Schema, object.Name)
-		app.window.Update(func() {
+		app.updateUI(func() {
 			if app.store != store || app.selectedObject != tableIdentity {
 				return
 			}

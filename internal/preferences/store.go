@@ -45,6 +45,9 @@ type Settings struct {
 	SavedQueries                []SavedQuery        `json:"saved_queries,omitempty"`
 	SkipTableChangeConfirmation bool                `json:"skip_table_change_confirmation,omitempty"`
 	UpdateCheckIntervalHours    int                 `json:"update_check_interval_hours,omitempty"`
+	ConnectTimeoutSeconds       int                 `json:"connect_timeout_seconds,omitempty"`
+	QueryTimeoutSeconds         int                 `json:"query_timeout_seconds,omitempty"`
+	UseSystemKeychain           bool                `json:"use_system_keychain,omitempty"`
 	Interface                   InterfaceSettings   `json:"interface,omitempty"`
 	AIProviders                 []AIProvider        `json:"ai_providers,omitempty"`
 	ActiveAIProviderID          string              `json:"active_ai_provider_id,omitempty"`
@@ -102,6 +105,8 @@ type Store struct {
 	interfaceRevision               uint64
 	tableChangeConfirmationRevision uint64
 	updateIntervalRevision          uint64
+	timeoutRevision                 uint64
+	keychainRevision                uint64
 }
 
 func Open() (*Store, error) {
@@ -118,7 +123,7 @@ func OpenAt(dir string) (*Store, error) {
 	if strings.TrimSpace(dir) == "" {
 		return nil, errors.New("preferences directory is empty")
 	}
-	store := &Store{dir: dir, settings: Settings{Version: 1, Interface: InterfaceSettings{StartupMode: "normal"}, UpdateCheckIntervalHours: 24}}
+	store := &Store{dir: dir, settings: Settings{Version: 1, Interface: InterfaceSettings{StartupMode: "normal"}, UpdateCheckIntervalHours: 24, ConnectTimeoutSeconds: DefaultConnectTimeoutSeconds, QueryTimeoutSeconds: DefaultQueryTimeoutSeconds}}
 	dirInfo, err := os.Stat(dir)
 	if errors.Is(err, os.ErrNotExist) {
 		return store, nil
@@ -234,6 +239,8 @@ func OpenAt(dir string) (*Store, error) {
 	if !validUpdateCheckInterval(settings.UpdateCheckIntervalHours) {
 		settings.UpdateCheckIntervalHours = 24
 	}
+	settings.ConnectTimeoutSeconds = NormalizeConnectTimeoutSeconds(settings.ConnectTimeoutSeconds)
+	settings.QueryTimeoutSeconds = NormalizeQueryTimeoutSeconds(settings.QueryTimeoutSeconds)
 	store.settings = settings
 	if legacyJSON {
 		if err := writeSettings(dir, settings); err != nil {
@@ -466,6 +473,62 @@ func validUpdateCheckInterval(hours int) bool {
 	default:
 		return false
 	}
+}
+
+const (
+	DefaultConnectTimeoutSeconds = 15
+	DefaultQueryTimeoutSeconds   = 120
+)
+
+func NormalizeConnectTimeoutSeconds(seconds int) int {
+	if seconds < 3 || seconds > 120 {
+		return DefaultConnectTimeoutSeconds
+	}
+	return seconds
+}
+
+func NormalizeQueryTimeoutSeconds(seconds int) int {
+	if seconds < 5 || seconds > 3600 {
+		return DefaultQueryTimeoutSeconds
+	}
+	return seconds
+}
+
+func (store *Store) SetTimeouts(connectSeconds, querySeconds int, revision uint64) error {
+	if connectSeconds < 3 || connectSeconds > 120 {
+		return errors.New("connect timeout must be between 3 and 120 seconds")
+	}
+	if querySeconds < 5 || querySeconds > 3600 {
+		return errors.New("query timeout must be between 5 and 3600 seconds")
+	}
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	if revision <= store.timeoutRevision {
+		return nil
+	}
+	settings := store.settings
+	settings.ConnectTimeoutSeconds = connectSeconds
+	settings.QueryTimeoutSeconds = querySeconds
+	if err := writeSettings(store.dir, settings); err != nil {
+		return err
+	}
+	store.settings, store.timeoutRevision = settings, revision
+	return nil
+}
+
+func (store *Store) SetUseSystemKeychain(enabled bool, revision uint64) error {
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	if revision <= store.keychainRevision {
+		return nil
+	}
+	settings := store.settings
+	settings.UseSystemKeychain = enabled
+	if err := writeSettings(store.dir, settings); err != nil {
+		return err
+	}
+	store.settings, store.keychainRevision = settings, revision
+	return nil
 }
 
 func normalizeQueryHistory(entries []QueryHistoryEntry) []QueryHistoryEntry {

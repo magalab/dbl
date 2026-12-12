@@ -242,14 +242,7 @@ func (store *Store) Export(ctx context.Context, statement string, format sqlstre
 	defer cursor.Close()
 	columns := cursor.Columns()
 
-	switch format {
-	case sqlstream.CSV:
-		return sqlstream.WriteCSV(output, columns, cursor)
-	case sqlstream.JSON:
-		return sqlstream.WriteJSON(output, columns, cursor)
-	default:
-		return 0, fmt.Errorf("unsupported export format %d", format)
-	}
+	return sqlstream.WriteExport(output, format, "query_results", columns, cursor)
 }
 
 // installReadOnlyAuthorizer constrains every physical connection opened with

@@ -59,7 +59,7 @@ func (app *workbench) exportResult(format sqlstream.ExportFormat) {
 			DefaultPath: defaultPath,
 			Filters:     []mygo.FileFilter{{Name: strings.ToUpper(filterName), Extensions: []string{filterName}}},
 		})
-		app.window.Update(func() {
+		app.updateUI(func() {
 			app.dialogOpen = false
 			if err != nil {
 				app.reportError("选择导出文件位置失败", err)
@@ -105,7 +105,7 @@ func (app *workbench) exportResultToPath(store connection.SQL, statement, path s
 		canceled := err != nil && cleanupErr == nil && (errors.Is(err, context.Canceled) || errors.Is(ctx.Err(), context.Canceled))
 		timedOut := err != nil && cleanupErr == nil && (errors.Is(err, context.DeadlineExceeded) || errors.Is(ctx.Err(), context.DeadlineExceeded))
 		cancel()
-		app.window.Update(func() {
+		app.updateUI(func() {
 			app.cancelExport = nil
 			app.exporting = false
 			switch {
@@ -132,12 +132,133 @@ func (app *workbench) addResultExportMenu(menu *ui.Menu, workspace *queryWorkspa
 
 func (app *workbench) addResultExportFormats(menu *ui.Menu, workspace *queryWorkspace) {
 	disabled := app.resultExportDisabled(workspace)
-	if menu.Item(app.localized("导出为 CSV…")).Disabled(disabled).Chosen() {
+	menu.Item(app.localized("导出为 CSV…")).Disabled(disabled).OnClick(func() {
+		defer app.refreshUI()
 		app.exportResult(sqlstream.CSV)
-	}
-	if menu.Item(app.localized("导出为 JSON…")).Disabled(disabled).Chosen() {
+	})
+	menu.Item(app.localized("导出为 JSON…")).Disabled(disabled).OnClick(func() {
+		defer app.refreshUI()
 		app.exportResult(sqlstream.JSON)
+	})
+	menu.Item(app.localized("导出为 Markdown…")).Disabled(disabled).OnClick(func() {
+		defer app.refreshUI()
+		app.exportResult(sqlstream.Markdown)
+	})
+	menu.Item(app.localized("导出为 SQL INSERT…")).Disabled(disabled).OnClick(func() {
+		defer app.refreshUI()
+		app.exportResult(sqlstream.SQLInsert)
+	})
+	loadedDisabled := app.busy || app.exporting || app.dialogOpen || workspace == nil || len(workspace.columns) == 0 || workspace.resultWindow.Len() == 0
+	menu.Submenu(app.localized("仅导出当前已加载行"), func(submenu *ui.Menu) {
+		submenu.Item(app.localized("导出为 CSV…")).Disabled(loadedDisabled).OnClick(func() {
+			defer app.refreshUI()
+			app.exportLoadedResult(sqlstream.CSV)
+		})
+		submenu.Item(app.localized("导出为 JSON…")).Disabled(loadedDisabled).OnClick(func() {
+			defer app.refreshUI()
+			app.exportLoadedResult(sqlstream.JSON)
+		})
+		submenu.Item(app.localized("导出为 Markdown…")).Disabled(loadedDisabled).OnClick(func() {
+			defer app.refreshUI()
+			app.exportLoadedResult(sqlstream.Markdown)
+		})
+		submenu.Item(app.localized("导出为 SQL INSERT…")).Disabled(loadedDisabled).OnClick(func() {
+			defer app.refreshUI()
+			app.exportLoadedResult(sqlstream.SQLInsert)
+		})
+	})
+}
+
+func (app *workbench) exportLoadedResult(format sqlstream.ExportFormat) {
+	workspace := app.activeQuery
+	if app.busy || app.exporting || app.dialogOpen || workspace == nil || len(workspace.columns) == 0 || workspace.resultWindow.Len() == 0 {
+		return
 	}
+	columns := append([]sqlstream.Column(nil), workspace.columns...)
+	var rows [][]any
+	if !workspace.dataView && strings.TrimSpace(workspace.resultFilter) != "" {
+		app.updateResultOrder()
+		rows = make([][]any, 0, len(workspace.resultOrder))
+		for _, idx := range workspace.resultOrder {
+			rows = append(rows, workspace.resultWindow.Row(idx))
+		}
+	} else if len(workspace.resultOrder) == workspace.resultWindow.Len() && len(workspace.resultOrder) > 0 {
+		rows = make([][]any, 0, len(workspace.resultOrder))
+		for _, idx := range workspace.resultOrder {
+			rows = append(rows, workspace.resultWindow.Row(idx))
+		}
+	} else {
+		rows = make([][]any, workspace.resultWindow.Len())
+		for i := range rows {
+			rows[i] = workspace.resultWindow.Row(i)
+		}
+	}
+	tableName := "query_results"
+	name := workspace.title
+	if workspace.dataView && workspace.dataObject.Name != "" {
+		name = workspace.dataObject.Name
+		tableName = workspace.dataObject.Name
+	}
+	defaultPath := safeExportName(name) + exportExtension(format)
+	filterName := strings.TrimPrefix(exportExtension(format), ".")
+	dialogTitle := app.localized("导出") + " " + strings.ToUpper(filterName)
+	dialogButton := app.localized("导出")
+	app.dialogOpen = true
+	app.status = app.localized("请选择导出文件保存位置…")
+	go func() {
+		path, err := mygo.Dialog.Save(mygo.SaveDialogOptions{
+			Parent:      app.window,
+			Title:       dialogTitle,
+			ButtonLabel: dialogButton,
+			DefaultPath: defaultPath,
+			Filters:     []mygo.FileFilter{{Name: strings.ToUpper(filterName), Extensions: []string{filterName}}},
+		})
+		app.updateUI(func() {
+			app.dialogOpen = false
+			if err != nil {
+				app.reportError("选择导出文件位置失败", err)
+				return
+			}
+			if path == "" {
+				app.status = app.localized("已取消导出。")
+				return
+			}
+			if filepath.Ext(path) == "" {
+				path += exportExtension(format)
+			}
+			app.exporting = true
+			app.status = app.localized("正在导出当前已加载结果…")
+			go func() {
+				file, createErr := safefile.CreateExport(path)
+				var count int64
+				var cleanupErr error
+				writeErr := createErr
+				if writeErr == nil {
+					count, writeErr = sqlstream.WriteExport(file.File(), format, tableName, columns, &sqlstream.SliceReader{Rows: rows})
+					if writeErr == nil {
+						writeErr = file.Commit()
+					}
+					if writeErr != nil {
+						cleanupErr = file.Abort()
+						if cleanupErr != nil {
+							writeErr = errors.Join(writeErr, fmt.Errorf("清理临时导出文件失败: %w", cleanupErr))
+						}
+					}
+				}
+				app.updateUI(func() {
+					app.exporting = false
+					switch {
+					case writeErr != nil && safefile.IsPublished(writeErr):
+						app.status = fmt.Sprintf("导出文件已完整生成到 %s，但目录同步失败，断电后是否保留无法确认。", path)
+					case writeErr != nil:
+						app.reportError("导出失败", writeErr)
+					default:
+						app.status = fmt.Sprintf("已导出 %d 行到 %s", count, path)
+					}
+				})
+			}()
+		})
+	}()
 }
 
 func (app *workbench) resultExportDisabled(workspace *queryWorkspace) bool {
@@ -149,10 +270,16 @@ func (app *workbench) resultExportDisabled(workspace *queryWorkspace) bool {
 }
 
 func exportExtension(format sqlstream.ExportFormat) string {
-	if format == sqlstream.JSON {
+	switch format {
+	case sqlstream.JSON:
 		return ".json"
+	case sqlstream.Markdown:
+		return ".md"
+	case sqlstream.SQLInsert:
+		return ".sql"
+	default:
+		return ".csv"
 	}
-	return ".csv"
 }
 
 func safeExportName(name string) string {

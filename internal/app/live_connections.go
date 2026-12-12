@@ -215,7 +215,7 @@ func (app *workbench) loadLiveConnectionBasics(id string, conn connection.Connec
 				}
 			}
 		}
-		app.window.Update(func() {
+		app.updateUI(func() {
 			live, ok := app.liveConnections[id]
 			if !ok || live.connection != conn || app.openedConnectionID != id {
 				return
@@ -263,7 +263,7 @@ func (app *workbench) loadLiveConnectionBasics(id string, conn connection.Connec
 			version, versionErr := source.SQLVersion(versionCtx)
 			stop()
 			if versionErr == nil && strings.TrimSpace(version) != "" {
-				app.window.Update(func() {
+				app.updateUI(func() {
 					live, exists := app.liveConnections[id]
 					if exists && live.connection == conn {
 						live.sqlVersion = strings.TrimSpace(version)
@@ -353,7 +353,7 @@ func (app *workbench) closeProfileConnection(profile preferences.ConnectionProfi
 					firstErr = err
 				}
 			}
-			app.window.Update(func() {
+			app.updateUI(func() {
 				if firstErr != nil {
 					app.reportError("关闭数据库连接失败", firstErr)
 				} else if !active {

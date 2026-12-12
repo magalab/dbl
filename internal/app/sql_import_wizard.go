@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/magalab/dbl/internal/connection"
 	"github.com/magalab/dbl/internal/safeerror"
@@ -93,7 +94,7 @@ func (app *workbench) importCSVIntoNamespace(connectionID string, driver connect
 	go func() {
 		objects, err := readAllSQLObjects(ctx, store)
 		cancel()
-		app.window.Update(func() {
+		app.updateUI(func() {
 			if app.sqlImportWizard != state {
 				return
 			}
@@ -147,7 +148,7 @@ func (app *workbench) selectSQLImportTarget(state *sqlImportWizardState, name st
 		ctx, cancel := app.withTaskTimeout(15 * time.Second)
 		columns, err := store.Columns(ctx, schema, table)
 		cancel()
-		app.window.Update(func() {
+		app.updateUI(func() {
 			if app.sqlImportWizard != state {
 				return
 			}
@@ -184,7 +185,7 @@ func (app *workbench) chooseSQLImportSource(state *sqlImportWizardState) {
 			path = paths[0]
 		}
 		if path == "" {
-			app.window.Update(func() {
+			app.updateUI(func() {
 				if app.sqlImportWizard == state {
 					state.Loading = false
 					if err != nil {
@@ -217,7 +218,7 @@ func (app *workbench) chooseSQLImportSource(state *sqlImportWizardState) {
 			columns, readErr = state.Store.Columns(ctx, schema, state.Object.Name)
 			cancel()
 		}
-		app.window.Update(func() {
+		app.updateUI(func() {
 			if app.sqlImportWizard != state {
 				return
 			}
@@ -265,7 +266,7 @@ func (app *workbench) reloadSQLImportPreview(state *sqlImportWizardState, advanc
 	path := state.Path
 	go func() {
 		records, jsonObjects, err := readSQLImportRecords(path, state.Format, state.DelimiterChoice, state.CustomDelimiter, app.localized)
-		app.window.Update(func() {
+		app.updateUI(func() {
 			if app.sqlImportWizard != state {
 				return
 			}
@@ -646,96 +647,117 @@ func sqlImportDelimiter(choice, format, custom string, localized func(string) st
 	}
 }
 
-func (app *workbench) sqlImportWizardModal(c *ui.Context) {
-	state := app.sqlImportWizard
-	if state == nil {
-		return
-	}
-	if ui.Modal(c, &state.Open, func() {
-		ui.Column(c).Width(760).MaxHeightPercent(90).Padding(14).Gap(10).Children(func() {
-			ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-				ui.Text(c, app.localized("导入数据")).Bold().Role(ui.RoleHeading).Level(2).Grow(1)
-				close := iconButton(c, app.localized("关闭"), actionIcons["close"]).Size(30, 30).Padding(4)
-				close.Disabled(state.Executing)
-				if close.Clicked() {
-					app.closeSQLImportWizard()
-				}
-			})
-			targetLabel := state.Namespace
-			if state.Object.Type == "table" {
-				targetLabel = qualifiedObjectName(state.Object)
+func (app *workbench) sqlImportWizardModal() {
+	c := ui.Current()
+	open := ui.NewSignal(false)
+	ui.Effect(func() {
+		_ = app.uiRevision()
+		want := app.sqlImportWizard != nil && app.sqlImportWizard.Open
+		if open.Peek() != want {
+			open.Set(want)
+		}
+	})
+	ui.Effect(func() {
+		if !open.Get() && app.sqlImportWizard != nil && app.sqlImportWizard.Open {
+			if app.sqlImportWizard.Executing {
+				open.Set(true)
+			} else {
+				app.closeSQLImportWizard()
+				app.refreshUI()
 			}
-			ui.Row(c).FillWidth().Gap(8).Padding(8).Background(c.Theme().Surface).Border(1, c.Theme().Border).Radius(c.Theme().Radius).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, app.localized("目标表")).TextColor(c.Theme().TextMuted)
-				ui.Text(c, app.openedLabel+" / "+targetLabel).Bold().SingleLine()
-				ui.Spacer(c)
-				if state.Path != "" {
-					ui.Text(c, filepath.Base(state.Path)).TextColor(c.Theme().TextMuted).SingleLine()
+		}
+	})
+	ui.Dialog(open, func(_ ui.Element) {
+		app.dynamic(func() {
+			state := app.sqlImportWizard
+			if state == nil || !state.Open {
+				return
+			}
+			ui.Column().Style(s.Width(760), s.MaxHeight(s.Percent(90)), s.Padding(14), s.Gap(10)).Children(func() {
+				ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+					ui.Text(app.localized("导入数据")).Style(s.FontWeight(s.Bold), s.Grow(1)).Role(ui.RoleHeading).Level(2)
+					close := iconButton(app.localized("关闭"), actionIcons["close"]).Style(s.Width(30), s.Height(30), s.Padding(4))
+					close.Disabled(state.Executing)
+					close.OnClick(func() {
+						app.closeSQLImportWizard()
+						app.refreshUI()
+					})
+				})
+				targetLabel := state.Namespace
+				if state.Object.Type == "table" {
+					targetLabel = qualifiedObjectName(state.Object)
 				}
-			})
-			ui.Row(c).FillWidth().Gap(4).Padding(8).Background(c.Theme().Surface).Border(1, c.Theme().Border).Radius(c.Theme().Radius).Children(func() {
-				for index, label := range []string{"来源", "选项", "映射", "确认", "执行"} {
-					step := index + 1
-					text := fmt.Sprintf("%d  %s", step, app.localized(label))
-					item := ui.Text(c, text).Padding(6, 8).Grow(1)
-					if state.Step == index {
-						item.Bold().TextColor(c.Theme().Accent)
-					} else if state.Step < index {
-						item.TextColor(c.Theme().TextMuted)
+				ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Padding(8), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(c.Theme().Radius), s.Align(s.Center)).Children(func() {
+					ui.Text(app.localized("目标表")).Style(s.TextColor(s.Palette.TextMuted))
+					ui.Text(app.openedLabel+" / "+targetLabel).Style(s.FontWeight(s.Bold), s.SingleLine(true))
+					ui.Spacer()
+					if state.Path != "" {
+						ui.Text(filepath.Base(state.Path)).Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 					}
-				}
-			})
-			ui.Scroll(c).Grow(1).MinHeight(280).Children(func() {
-				ui.Column(c).FillWidth().Padding(12, 4).Gap(12).Children(func() {
-					app.sqlImportWizardStep(c, state)
-					if state.Error != "" {
-						ui.Text(c, state.Error).TextColor(c.Theme().Danger).Selectable()
+				})
+				ui.Row().Style(s.Width(s.Fill), s.Gap(4), s.Padding(8), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(c.Theme().Radius)).Children(func() {
+					for index, label := range []string{"来源", "选项", "映射", "确认", "执行"} {
+						step := index + 1
+						text := fmt.Sprintf("%d  %s", step, app.localized(label))
+						item := ui.Text(text).Style(s.Padding(6, 8), s.Grow(1))
+						if state.Step == index {
+							item.Style(s.FontWeight(s.Bold), s.TextColor(s.Palette.Accent))
+						} else if state.Step < index {
+							item.Style(s.TextColor(s.Palette.TextMuted))
+						}
+					}
+				})
+				ui.ScrollView().Style(s.Grow(1), s.MinHeight(280)).Children(func() {
+					ui.Column().Style(s.Width(s.Fill), s.Padding(12, 4), s.Gap(12)).Children(func() {
+						app.sqlImportWizardStep(state)
+						if state.Error != "" {
+							ui.Text(state.Error).Style(s.TextColor(s.Palette.Danger)).Selectable()
+						}
+					})
+				})
+				ui.Row().Style(s.Gap(8)).Children(func() {
+					ui.Spacer()
+					if state.Step > 0 && !state.Executing && !state.Completed {
+						back := ui.Button(app.localized("上一步"))
+						back.Disabled(state.Loading)
+						back.OnClick(func() {
+							state.Step--
+							state.Error = ""
+							app.refreshUI()
+						})
+					}
+					switch {
+					case state.Completed:
+						close := ui.PrimaryButton(app.localized("完成"))
+						close.OnClick(func() {
+							app.closeSQLImportWizard()
+							app.refreshUI()
+						})
+					case state.Step == 4 && !state.Executing:
+						close := ui.Button(app.localized("关闭"))
+						close.OnClick(func() {
+							app.closeSQLImportWizard()
+							app.refreshUI()
+						})
+					case state.Step == 3:
+						apply := ui.PrimaryButton(app.localized("确认并导入"))
+						apply.Disabled(state.Loading || state.Executing || len(state.Plan.Changes) == 0 || app.busy)
+						apply.OnClick(func() {
+							app.startSQLImportExecution(state)
+							app.refreshUI()
+						})
+					case state.Step < 3:
+						next := ui.PrimaryButton(app.localized("下一步"))
+						next.Disabled(state.Loading || !app.sqlImportWizardCanAdvance(state))
+						next.OnClick(func() {
+							app.advanceSQLImportWizard(state)
+							app.refreshUI()
+						})
 					}
 				})
 			})
-			ui.Row(c).Gap(8).Children(func() {
-				ui.Spacer(c)
-				if state.Step > 0 && !state.Executing && !state.Completed {
-					back := ui.Button(c, app.localized("上一步"))
-					back.Disabled(state.Loading)
-					if back.Clicked() {
-						state.Step--
-						state.Error = ""
-					}
-				}
-				switch {
-				case state.Completed:
-					close := ui.PrimaryButton(c, app.localized("完成"))
-					if close.Clicked() {
-						app.closeSQLImportWizard()
-					}
-				case state.Step == 4 && !state.Executing:
-					close := ui.Button(c, app.localized("关闭"))
-					if close.Clicked() {
-						app.closeSQLImportWizard()
-					}
-				case state.Step == 3:
-					apply := ui.PrimaryButton(c, app.localized("确认并导入"))
-					apply.Disabled(state.Loading || state.Executing || len(state.Plan.Changes) == 0 || app.busy)
-					if apply.Clicked() {
-						app.startSQLImportExecution(state)
-					}
-				case state.Step < 3:
-					next := ui.PrimaryButton(c, app.localized("下一步"))
-					next.Disabled(state.Loading || !app.sqlImportWizardCanAdvance(state))
-					if next.Clicked() {
-						app.advanceSQLImportWizard(state)
-					}
-				}
-			})
 		})
-	}).Dismissed() {
-		if state.Executing {
-			state.Open = true
-		} else {
-			app.closeSQLImportWizard()
-		}
-	}
+	})
 }
 
 func (app *workbench) sqlImportWizardCanAdvance(state *sqlImportWizardState) bool {
@@ -770,10 +792,11 @@ func (app *workbench) advanceSQLImportWizard(state *sqlImportWizardState) {
 	}
 }
 
-func (app *workbench) sqlImportWizardStep(c *ui.Context, state *sqlImportWizardState) {
+func (app *workbench) sqlImportWizardStep(state *sqlImportWizardState) {
+	c := ui.Current()
 	switch state.Step {
 	case 0:
-		ui.Text(c, app.localized("选择文件格式并指定要导入的文件。导入会先预览和映射，不会直接写入。 ")).TextColor(c.Theme().TextMuted)
+		ui.Text(app.localized("选择文件格式并指定要导入的文件。导入会先预览和映射，不会直接写入。 ")).Style(s.TextColor(s.Palette.TextMuted))
 		if state.NamespaceMode {
 			options := []string{app.localized("选择目标表")}
 			for _, object := range state.TargetObjects {
@@ -782,25 +805,26 @@ func (app *workbench) sqlImportWizardStep(c *ui.Context, state *sqlImportWizardS
 			if state.TargetChoice == "" {
 				state.TargetChoice = options[0]
 			}
-			target := ui.Select(c, &state.TargetChoice, options).Label(app.localized("目标表")).FillWidth()
+			target := app.selectInput(&state.TargetChoice, options).Label(app.localized("目标表")).Style(s.Width(s.Fill))
 			target.Disabled(state.Loading || len(state.TargetObjects) == 0)
-			if target.Changed() {
+			target.OnChange(func() {
 				app.selectSQLImportTarget(state, state.TargetChoice)
-			}
+			})
 		}
-		ui.Row(c).FillWidth().Gap(8).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
 			for _, format := range []struct{ label, description string }{
 				{"CSV", "逗号分隔文本"}, {"TSV", "制表符分隔文本"}, {"分隔文本", "自定义分隔符"}, {"JSON", "JSON 对象或数组"},
 			} {
 				format := format
-				card := ui.Button(c, "").Label(app.localized(format.label)).Tooltip(app.localized(format.description)).Grow(1).Padding(10).Selected(state.Format == format.label)
+				card := ui.Button("").Label(app.localized(format.label)).Tooltip(app.localized(format.description)).Style(s.Grow(1), s.Padding(10)).Selected(state.Format == format.label)
 				card.Children(func() {
-					ui.Column(c).FillWidth().Gap(4).Children(func() {
-						ui.Text(c, app.localized(format.label)).Bold()
-						ui.Text(c, app.localized(format.description)).TextColor(c.Theme().TextMuted)
+					ui.Column().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
+						ui.Text(app.localized(format.label)).Style(s.FontWeight(s.Bold))
+						ui.Text(app.localized(format.description)).Style(s.TextColor(s.Palette.TextMuted))
 					})
 				})
-				if card.Clicked() {
+				card.OnClick(func() {
+					defer app.refreshUI()
 					state.Format = format.label
 					state.FormatChosen = true
 					state.JSONObjects = false
@@ -810,49 +834,50 @@ func (app *workbench) sqlImportWizardStep(c *ui.Context, state *sqlImportWizardS
 					default:
 						state.DelimiterChoice = app.localized("逗号 (,)")
 					}
-				}
+				})
 			}
 		})
 		if state.Path != "" {
-			ui.Text(c, app.localized("已选择文件：")+state.Path).Selectable()
+			ui.Text(app.localized("已选择文件：") + state.Path).Selectable()
 		}
-		choose := ui.PrimaryButton(c, app.localized("选择文件"))
+		choose := ui.PrimaryButton(app.localized("选择文件"))
 		choose.Disabled(state.Loading || state.Executing || state.Object.Type != "table")
-		if choose.Clicked() {
+		choose.OnClick(func() {
+			defer app.refreshUI()
 			app.chooseSQLImportSource(state)
-		}
+		})
 		if state.Loading {
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Spinner(c).Size(16, 16)
-				ui.Text(c, app.localized("正在读取导入文件…")).TextColor(c.Theme().TextMuted)
+			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+				ui.Spinner().Style(s.Width(16), s.Height(16))
+				ui.Text(app.localized("正在读取导入文件…")).Style(s.TextColor(s.Palette.TextMuted))
 			})
 		}
 	case 1:
-		ui.Text(c, app.localized("设置分隔符和首行规则，再读取预览。 ")).TextColor(c.Theme().TextMuted)
+		ui.Text(app.localized("设置分隔符和首行规则，再读取预览。 ")).Style(s.TextColor(s.Palette.TextMuted))
 		if state.Format == "JSON" {
-			ui.Text(c, app.localized("JSON 导入支持对象数组和二维数组；对象数组会按键名映射字段。 ")).TextColor(c.Theme().TextMuted)
+			ui.Text(app.localized("JSON 导入支持对象数组和二维数组；对象数组会按键名映射字段。 ")).Style(s.TextColor(s.Palette.TextMuted))
 		} else if state.Format == "分隔文本" {
-			delimiter := ui.TextInput(c, &state.CustomDelimiter).Label(app.localized("自定义分隔符")).Placeholder(";").Width(220)
+			delimiter := app.textInput(&state.CustomDelimiter).Placeholder(";").Label(app.localized("自定义分隔符")).Style(s.Width(220))
 			delimiter.Disabled(state.Loading)
 		} else {
 			formats := []string{app.localized("逗号 (,)"), app.localized("制表符 (Tab)"), app.localized("分号 (;)"), app.localized("竖线 (|)")}
-			choice := ui.Select(c, &state.DelimiterChoice, formats).Label(app.localized("字段分隔符")).Width(260)
+			choice := app.selectInput(&state.DelimiterChoice, formats).Label(app.localized("字段分隔符")).Style(s.Width(260))
 			choice.Disabled(state.Loading)
 		}
 		if !state.JSONObjects {
-			header := ui.Checkbox(c, &state.HasHeader, app.localized("第一行是字段名"))
+			header := app.checkbox(&state.HasHeader, app.localized("第一行是字段名"))
 			header.Disabled(state.Loading || state.Format == "JSON" && state.JSONObjects)
 		}
-		ui.Text(c, fmt.Sprintf(app.localized("文件最多 %d MiB，每次最多导入 %d 行。"), maxSQLCSVImportBytes>>20, connection.MaxTableImportRows)).TextColor(c.Theme().TextMuted)
+		ui.Textf(app.localized("文件最多 %d MiB，每次最多导入 %d 行。"), maxSQLCSVImportBytes>>20, connection.MaxTableImportRows).Style(s.TextColor(s.Palette.TextMuted))
 		if state.Loading {
-			ui.Text(c, app.localized("正在生成字段预览…")).TextColor(c.Theme().TextMuted)
+			ui.Text(app.localized("正在生成字段预览…")).Style(s.TextColor(s.Palette.TextMuted))
 		}
 	case 2:
-		ui.Text(c, app.localized("将源文件字段映射到目标表列；未映射的字段会跳过。 ")).TextColor(c.Theme().TextMuted)
+		ui.Text(app.localized("将源文件字段映射到目标表列；未映射的字段会跳过。 ")).Style(s.TextColor(s.Palette.TextMuted))
 		if _, err := app.buildSQLImportPlan(state); err != nil {
-			ui.Text(c, err.Error()).TextColor(c.Theme().Warning)
+			ui.Text(err.Error()).Style(s.TextColor(s.Palette.Warning))
 		}
-		ui.Column(c).Gap(6).Children(func() {
+		ui.Column().Style(s.Gap(6)).Children(func() {
 			options := []string{app.localized("跳过字段")}
 			for _, column := range state.Columns {
 				if sqlImportColumnWritable(column) {
@@ -865,10 +890,10 @@ func (app *workbench) sqlImportWizardStep(c *ui.Context, state *sqlImportWizardS
 				if sourceName == "" {
 					sourceName = app.localized("（空字段名）")
 				}
-				ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, sourceName).Width(260).SingleLine()
-					ui.Text(c, "→").TextColor(c.Theme().TextMuted)
-					picker := ui.Select(c, &state.Mapping[index], options).Label(app.localized("目标列")).Grow(1)
+				ui.Row().Style(s.Width(s.Fill), s.Gap(10), s.Align(s.Center)).Children(func() {
+					ui.Text(sourceName).Style(s.Width(260), s.SingleLine(true))
+					ui.Text("→").Style(s.TextColor(s.Palette.TextMuted))
+					picker := app.selectInput(&state.Mapping[index], options).Label(app.localized("目标列")).Style(s.Grow(1))
 					picker.Disabled(state.Loading || state.Executing)
 				})
 			}
@@ -886,20 +911,20 @@ func (app *workbench) sqlImportWizardStep(c *ui.Context, state *sqlImportWizardS
 				mappedCount++
 			}
 		}
-		ui.Text(c, fmt.Sprintf(app.localized("文件：%s · %d 行 · %d 个映射字段"), filepath.Base(state.Path), len(plan.Changes), mappedCount)).Bold()
-		ui.Text(c, app.localized("确认后将在一个事务中写入目标表；如果执行失败，事务会回滚。 ")).TextColor(c.Theme().TextMuted)
-		ui.Text(c, plan.Preview).Padding(10).FillWidth().Background(c.Theme().Surface).Border(1, c.Theme().Border).Radius(c.Theme().Radius).Selectable()
+		ui.Textf(app.localized("文件：%s · %d 行 · %d 个映射字段"), filepath.Base(state.Path), len(plan.Changes), mappedCount).Style(s.FontWeight(s.Bold))
+		ui.Text(app.localized("确认后将在一个事务中写入目标表；如果执行失败，事务会回滚。")).Style(s.TextColor(s.Palette.TextMuted))
+		ui.Text(plan.Preview).Style(s.Padding(10), s.Width(s.Fill), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(c.Theme().Radius)).Selectable()
 	case 4:
 		switch {
 		case state.Executing:
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Spinner(c).Size(18, 18)
-				ui.Text(c, app.localized("正在导入数据…"))
+			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+				ui.Spinner().Style(s.Width(18), s.Height(18))
+				ui.Text(app.localized("正在导入数据…"))
 			})
 		case state.Completed:
-			ui.Text(c, fmt.Sprintf(app.localized("已向表 %s 导入 %d 行。"), qualifiedObjectName(state.Object), state.Imported)).TextColor(c.Theme().Success)
+			ui.Textf(app.localized("已向表 %s 导入 %d 行。"), qualifiedObjectName(state.Object), state.Imported).Style(s.TextColor(s.Palette.Success))
 		default:
-			ui.Text(c, app.localized("导入未执行。可以返回确认步骤调整字段映射。 ")).TextColor(c.Theme().TextMuted)
+			ui.Text(app.localized("导入未执行。可以返回确认步骤调整字段映射。 ")).Style(s.TextColor(s.Palette.TextMuted))
 		}
 	}
 }

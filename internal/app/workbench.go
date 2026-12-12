@@ -11,7 +11,6 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
-	"github.com/magalab/dbl/internal/assistant"
 	"github.com/magalab/dbl/internal/connection"
 	"github.com/magalab/dbl/internal/credentials"
 	"github.com/magalab/dbl/internal/preferences"
@@ -96,137 +95,44 @@ func (confirmation etcdWriteConfirmation) matches(key, value, leaseID string, ex
 }
 
 type workbench struct {
-	updatesEnabled                bool
-	updateIntervalHours           int
-	updateIntervalSaving          bool
-	queryDraftsEnabled            bool
-	queryDraftsSaving             bool
-	queryDraftSaveTimer           *time.Timer
-	queryDraftSaveGeneration      uint64
-	queryDraftSaveRevision        uint64
-	observedQueryDrafts           []queryDraftObservation
-	interfaceSettings             preferences.InterfaceSettings
-	interfaceDraft                preferences.InterfaceSettings
-	interfaceSaving               bool
-	interfaceSaveFailed           bool
-	fontFamilies                  []ui.FontFamily
-	shuttingDown                  bool
-	quitting                      bool
-	tray                          *mygo.Tray
-	window                        *mygo.Window
-	lifecycleCtx                  context.Context
-	lifecycleCancel               context.CancelFunc
-	workspaces                    []*queryWorkspace
-	activeWorkspace               int
-	nextWorkspaceID               uint64
-	activeQuery                   *queryWorkspace
-	store                         connection.SQL
-	keyStore                      connection.KeyValue
-	documentStore                 connection.Documents
-	etcdStore                     connection.Configuration
-	etcdAdmin                     connection.EtcdAdmin
-	etcdSection                   string
-	etcdToolbarSection            string
-	etcdSidebarSection            string
-	etcdPendingSection            string
-	etcdGlobalSearch              bool
-	etcdKeysLoaded                bool
-	etcdPaneWidth                 float32
-	etcdDashboard                 connection.EtcdDashboard
-	etcdPreviousMetrics           connection.EtcdMetrics
-	etcdGRPCRequestRate           float64
-	etcdGRPCFailureRate           float64
-	etcdMetricsRateAvailable      bool
-	etcdDashboardLoading          bool
-	etcdDashboardLoaded           bool
-	etcdDashboardError            string
-	etcdAuthOverview              connection.EtcdAuthOverview
-	etcdAuthLoading               bool
-	etcdAuthLoaded                bool
-	etcdAuthError                 string
-	etcdLeases                    []int64
-	etcdLeasesLoaded              bool
-	etcdLeasesLoading             bool
-	etcdLeaseListError            string
-	etcdSelectedLeaseID           int64
-	etcdSelectedLeaseInfo         connection.EtcdLeaseInfo
-	etcdLeaseDetailsLoading       bool
-	etcdLeaseDetailsError         string
-	etcdGrantLeaseOpen            bool
-	etcdGrantLeaseTTL             string
-	etcdAuthTab                   string
-	etcdSelectedUser              string
-	etcdUserDetails               connection.EtcdUser
-	etcdSelectedRole              string
-	etcdRoleDetails               connection.EtcdRole
-	etcdCreateKeyOpen             bool
-	etcdNewKey                    string
-	etcdNewValue                  string
-	etcdNewValueEditor            *editor.State
-	etcdNewValueFormat            string
-	etcdNewLeasePolicy            string
-	etcdNewLeaseTTL               string
-	etcdNewLease                  string
-	etcdCreateUserOpen            bool
-	etcdNewUsername               string
-	etcdNewPassword               string
-	etcdChangePassword            string
-	etcdGrantRoleName             string
-	etcdCreateRoleOpen            bool
-	etcdNewRole                   string
-	etcdPermissionKey             string
-	etcdPermissionType            string
-	etcdPermissionScope           string
-	etcdGrantRoleOpen             bool
-	etcdGrantPermissionOpen       bool
-	etcdCancel                    context.CancelFunc
-	etcdPrefix                    string
-	etcdUsePrefix                 bool
-	etcdStartKey                  string
-	etcdEntries                   []connection.EtcdEntry
-	etcdSelectedKey               string
-	etcdSelected                  connection.EtcdEntry
-	etcdLeaseInfo                 connection.EtcdLeaseInfo
-	etcdLeaseInfoErr              string
-	etcdLeaseInfoLoading          bool
-	etcdValue                     string
-	etcdLease                     string
-	etcdDeleteCount               int64
-	etcdDeleteReady               bool
-	etcdDeletePrefix              bool
-	etcdDeleteTargetKey           string
-	etcdDeleteTargetPrefix        bool
-	etcdWriteReady                bool
-	etcdWriteConfirmation         etcdWriteConfirmation
-	etcdWatchRevision             string
-	etcdWatchEvents               []connection.EtcdWatchEvent
-	etcdWatching                  bool
-	mongoCancel                   context.CancelFunc
-	mongoDatabases                []string
-	mongoCollections              []string
-	mongoIndexes                  []connection.DocumentIndex
-	mongoIndexError               string
-	mongoIndexesLoading           bool
-	mongoSelectedDB               string
-	mongoSelectedColl             string
-	mongoDocuments                []connection.Document
-	mongoNextOffset               uint64
-	mongoHasMore                  bool
-	mongoFilter                   string
-	mongoProjection               string
-	mongoPipeline                 string
-	mongoFilterEditor             *editor.State
-	mongoProjectionEditor         *editor.State
-	mongoPipelineEditor           *editor.State
-	mongoUsePipeline              bool
-	mongoSelectedID               string
-	mongoOriginalJSON             string
-	mongoEditor                   *editor.State
-	mongoNewDocument              bool
-	mongoDocumentTruncated        bool
-	mongoShowDiff                 bool
-	mongoTreeVisible              bool
-	mongoTreeExpanded             map[string]bool
+	signals                  uiSignalBridge
+	updatesEnabled           bool
+	updateIntervalHours      int
+	updateIntervalSaving     bool
+	connectTimeoutSeconds    int
+	queryTimeoutSeconds      int
+	timeoutSaving            bool
+	useSystemKeychain        bool
+	keychainSaving           bool
+	queryDraftsEnabled       bool
+	queryDraftsSaving        bool
+	queryDraftSaveTimer      *time.Timer
+	queryDraftSaveGeneration uint64
+	queryDraftSaveRevision   uint64
+	observedQueryDrafts      []queryDraftObservation
+	interfaceSettings        preferences.InterfaceSettings
+	interfaceDraft           preferences.InterfaceSettings
+	interfaceSaving          bool
+	interfaceSaveFailed      bool
+	fontFamilies             []ui.FontFamily
+	shuttingDown             bool
+	quitting                 bool
+	tray                     *mygo.Tray
+	window                   *mygo.Window
+	lifecycleCtx             context.Context
+	lifecycleCancel          context.CancelFunc
+	workspaces               []*queryWorkspace
+	activeWorkspace          int
+	nextWorkspaceID          uint64
+	activeQuery              *queryWorkspace
+	store                    connection.SQL
+	keyStore                 connection.KeyValue
+	documentStore            connection.Documents
+	etcdState
+	mongoState
+	redisState
+	aiState
+	profileEditorState
 	connectionManager             connection.Manager
 	liveConnections               map[string]liveConnection
 	treeConnectionLoading         map[string]bool
@@ -242,120 +148,9 @@ type workbench struct {
 	nextQueryHistoryID            uint64
 	appearance                    string
 	recentSQLitePaths             []string
-	recentList                    ui.ListState
 	connectionProfiles            []preferences.ConnectionProfile
-	selectedProfileID             string
-	profileDriver                 string
-	profileTestFingerprint        string
-	profileTestState              uint8
-	profileTestMessage            string
-	profileTestDetails            string
-	profileName                   string
-	profileGroup                  string
-	profileEnvironment            string
-	profileHost                   string
-	profilePort                   string
-	profileTLSMode                string
-	profileDatabase               string
-	profileRedisDB                string
-	profileRedisAliases           map[int]string
-	profileAuthSource             string
-	profileTLSCAPath              string
-	profileTLSCertPath            string
-	profileTLSKeyPath             string
-	profileSecretVisible          bool
-	profileSecretLoading          bool
-	profileSecretRequestID        uint64
-	profileSecretFromVault        bool
-	aiModelCache                  map[string][]string
-	aiModelsError                 string
-	aiModelsLoading               bool
-	aiProviders                   []preferences.AIProvider
-	aiProviderID                  string
-	aiDefaultProviderID           string
-	aiProviderName                string
-	aiProviderNew                 bool
-	aiProviderNameEditing         bool
-	aiOptionsExpanded             bool
-	aiSettings                    preferences.AISettings
-	aiEnabled                     bool
-	aiEndpoint                    string
-	aiModel                       string
-	aiAPIKey                      string
-	aiRemoveKey                   bool
-	aiPrompt                      string
-	aiPromptTemplate              string
-	aiMode                        string
-	aiResponseMode                string
-	aiIncludeSQL                  bool
-	aiIncludeError                bool
-	aiIncludeSchema               bool
-	aiIncludeMongoQuery           bool
-	aiIncludeRedisMeta            bool
-	aiIncludeEtcdMeta             bool
-	aiRequestError                string
-	aiResponse                    string
-	aiPreview                     string
-	aiPreparedMessages            []assistant.Message
-	aiPreparedSettings            preferences.AISettings
-	aiPrepared                    bool
-	aiCancel                      context.CancelFunc
-	aiRunning                     bool
-	showAI                        bool
-	aiFullPage                    bool
 	queryWorkspaceRequested       bool
 	sqliteOverview                bool
-	aiDraftPending                bool
-	aiDraftApproved               bool
-	aiDraftStatement              string
-	redisMatch                    string
-	redisGroupByPrefix            bool
-	redisGroupDelimiter           string
-	redisGroupExpanded            map[string]bool
-	redisKeyTTLDeadlines          map[string]time.Time
-	redisTTLNow                   time.Time
-	redisTTLRefreshTimer          *time.Timer
-	redisTTLRefreshGeneration     uint64
-	redisOverview                 bool
-	redisKeyListWidth             float32
-	redisCursor                   uint64
-	redisDeleteConfirmKey         string
-	redisDeleteConfirmGeneration  uint64
-	redisDeleteConfirmTimer       *time.Timer
-	redisHasMore                  bool
-	redisKeys                     []string
-	redisKeySelection             ui.Selection[string]
-	redisKeyMetadata              map[string]connection.KeyInfo
-	redisEntryList                ui.ListState
-	redisSelectedKey              string
-	redisInfo                     connection.KeyInfo
-	redisPage                     connection.KeyValuePage
-	redisValueCursor              string
-	redisValueDraft               string
-	redisEntryField               string
-	redisEntryScore               string
-	redisEntryFilter              string
-	redisEntryEditorOpen          bool
-	showRedisKeyEditor            bool
-	redisNewKey                   string
-	redisNewType                  string
-	redisNewTypeChoice            string
-	redisNewTTLMode               string
-	redisNewTTLSeconds            string
-	redisNewValue                 string
-	redisNewStreamID              string
-	redisNewEntries               []redisEntryDraft
-	redisJSONSupportKnown         bool
-	redisJSONSupported            bool
-	redisJSONChecking             bool
-	redisJSONSupportError         string
-	redisJSONSupportConnectionID  string
-	profileUsername               string
-	profileSecret                 string
-	profileCredential             string
-	removeCredential              bool
-	profileReadOnly               bool
-	profileFavorite               bool
 	connectionSearch              string
 	activeConnectionsOnly         bool
 	connectionTreeExpanded        map[string]*bool
@@ -364,11 +159,6 @@ type workbench struct {
 	savedQueryOriginalName        string
 	savedQueryTargetWorkspaceID   uint64
 	savedQuerySaving              bool
-	showConnectionEditor          bool
-	connectionEditorOffset        ui.Point
-	showRedisAliasEditor          bool
-	redisAliasDB                  int
-	redisAliasDraft               string
 	settingsWindow                *mygo.Window
 	settingsTab                   string
 	objects                       []connection.Object
@@ -384,7 +174,6 @@ type workbench struct {
 	objectCursorType              string
 	objectCursorName              string
 	objectsHasMore                bool
-	objectList                    ui.ListState
 	selectedObject                string
 	selectedType                  string
 	selectedSQL                   string
@@ -402,6 +191,7 @@ type workbench struct {
 	sqlConfirmationPending        string
 	sqlConfirmationApproved       string
 	cursor                        *sqlstream.Cursor
+	cursorWorkspace               *queryWorkspace
 	queryContext                  context.Context
 	resultCountWorkspace          *queryWorkspace
 	cancelResultCount             context.CancelFunc
@@ -419,7 +209,7 @@ type workbench struct {
 	cancelExport                  context.CancelFunc
 	leftWidth                     float32
 	aiPanelWidth                  float32
-	workspaceTabsScroll           ui.ScrollState
+	workspaceTabsScroll           *ui.ScrollState
 	workspaceTabsLastActiveID     uint64
 	resultHeight                  float32
 	queryEditorHeight             float32
@@ -458,6 +248,9 @@ type queryWorkspace struct {
 	queryConnectionID           string
 	queryNamespace              string
 	savedQueryName              string
+	queryRunning                bool
+	queryCancel                 context.CancelFunc
+	queryCtx                    context.Context
 	mysqlUserManager            bool
 	mysqlUserLoading            bool
 	mysqlUserLoaded             bool
@@ -535,9 +328,8 @@ type queryWorkspace struct {
 	redisCursor                 uint64
 	redisHasMore                bool
 	redisSelectedKey            string
-	redisKeySelection           ui.Selection[string]
+	redisKeySelection           stringSelection
 	redisKeyMetadata            map[string]connection.KeyInfo
-	redisEntryList              ui.ListState
 	redisInfo                   connection.KeyInfo
 	redisPage                   connection.KeyValuePage
 	redisValueCursor            string
@@ -579,14 +371,14 @@ type queryWorkspace struct {
 	history                     []queryRecord
 	activeHistoryID             uint64
 	showHistory                 bool
-	resultList                  ui.ListState
 	resultSort                  ui.SortOrder
 	resultOrder                 []int
 	resultOrderDirty            bool
 	resultGridScroll            pinnedDataResultScroll
 	lastSortColumn              string
 	lastSortDesc                bool
-	historyList                 ui.ListState
+	resultFilter                string
+	lastResultFilter            string
 	dataColumns                 []connection.Column
 	dataResultColumns           []sqlstream.Column
 	dataColumnsLoading          bool
@@ -658,25 +450,33 @@ func newWorkbench() *workbench {
 	workspace := newQueryWorkspace(1)
 	lifecycleCtx, lifecycleCancel := context.WithCancel(context.Background())
 	app := &workbench{
-		updateIntervalHours: 24,
-		lifecycleCtx:        lifecycleCtx,
-		lifecycleCancel:     lifecycleCancel,
-		workspaces:          []*queryWorkspace{workspace},
-		activeQuery:         workspace,
-		activeWorkspace:     0,
-		nextWorkspaceID:     2,
-		leftWidth:           220,
-		aiPanelWidth:        380,
-		redisKeyListWidth:   320,
-		etcdPaneWidth:       320,
-		redisGroupByPrefix:  true,
-		redisGroupDelimiter: ":",
-		resultHeight:        250,
-		queryEditorHeight:   260,
-		rightCollapsed:      true,
-		settingsTab:         "general",
-		status:              "就绪 · 纯 Go SQLite 工作区",
-		profileDriver:       preferences.DriverSQLite,
+		updateIntervalHours:   24,
+		connectTimeoutSeconds: preferences.DefaultConnectTimeoutSeconds,
+		queryTimeoutSeconds:   preferences.DefaultQueryTimeoutSeconds,
+		lifecycleCtx:          lifecycleCtx,
+		lifecycleCancel:       lifecycleCancel,
+		workspaces:            []*queryWorkspace{workspace},
+		activeQuery:           workspace,
+		activeWorkspace:       0,
+		nextWorkspaceID:       2,
+		leftWidth:             220,
+		aiPanelWidth:          380,
+		redisState: redisState{
+			redisKeyListWidth:   320,
+			redisGroupByPrefix:  true,
+			redisGroupDelimiter: ":",
+		},
+		etcdState: etcdState{
+			etcdPaneWidth: 320,
+		},
+		profileEditorState: profileEditorState{
+			profileDriver: preferences.DriverSQLite,
+		},
+		resultHeight:      250,
+		queryEditorHeight: 260,
+		rightCollapsed:    true,
+		settingsTab:       "general",
+		status:            "就绪 · 纯 Go SQLite 工作区",
 	}
 	workspace.implicitQuery = true
 	prefs, err := preferences.Open()
@@ -685,13 +485,21 @@ func newWorkbench() *workbench {
 		return app
 	}
 	app.preferences = prefs
-	vault, err := credentials.NewMigratingLocal(prefs.CredentialDirectory())
+	settings := prefs.Settings()
+	app.connectTimeoutSeconds = preferences.NormalizeConnectTimeoutSeconds(settings.ConnectTimeoutSeconds)
+	app.queryTimeoutSeconds = preferences.NormalizeQueryTimeoutSeconds(settings.QueryTimeoutSeconds)
+	app.useSystemKeychain = settings.UseSystemKeychain
+	var vault *credentials.Vault
+	if settings.UseSystemKeychain {
+		vault, err = credentials.NewMigratingSystem(prefs.CredentialDirectory())
+	} else {
+		vault, err = credentials.NewMigratingLocal(prefs.CredentialDirectory())
+	}
 	if err != nil {
 		app.reportError("初始化本机凭据存储失败", err)
 		return app
 	}
 	app.vault = vault
-	settings := prefs.Settings()
 	app.aiProviders = settings.AIProviders
 	app.aiProviderID = settings.ActiveAIProviderID
 	app.aiDefaultProviderID = settings.ActiveAIProviderID
@@ -787,6 +595,20 @@ func (app *workbench) withTaskTimeout(timeout time.Duration) (context.Context, c
 
 func (app *workbench) withTaskCancel() (context.Context, context.CancelFunc) {
 	return context.WithCancel(app.taskParentContext())
+}
+
+func (app *workbench) queryTimeoutDuration() time.Duration {
+	if app.queryTimeoutSeconds > 0 {
+		return time.Duration(app.queryTimeoutSeconds) * time.Second
+	}
+	return queryTimeout
+}
+
+func (app *workbench) connectTimeoutDuration() time.Duration {
+	if app.connectTimeoutSeconds > 0 {
+		return time.Duration(app.connectTimeoutSeconds) * time.Second
+	}
+	return time.Duration(preferences.DefaultConnectTimeoutSeconds) * time.Second
 }
 
 func newQueryWorkspace(id uint64) *queryWorkspace {

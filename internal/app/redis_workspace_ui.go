@@ -6,25 +6,30 @@ import (
 	"strings"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/magalab/dbl/internal/connection"
 	"github.com/magalab/dbl/internal/databaseicons"
 )
 
-func (app *workbench) redisWorkspace(c *ui.Context) {
+func (app *workbench) redisWorkspace() {
 	app.redisTTLNow = time.Now()
 	app.ensureRedisTTLRefresh()
 	if app.redisDeleteConfirmKey != "" && !app.dialogOpen {
-		c.OnShortcut(0, ui.KeyEscape, app.cancelRedisDeleteConfirmation)
+		ui.Shortcut(0, ui.KeyEscape, func() {
+			app.cancelRedisDeleteConfirmation()
+			app.refreshUI()
+		})
 	}
-	ui.Split(c, &app.redisKeyListWidth, func() {
-		app.redisKeyListPane(c)
+	app.splitHorizontal(&app.redisKeyListWidth, func() {
+		app.redisKeyListPane()
 	}, func() {
-		app.redisKeyDetailPane(c)
-	}).Grow(1)
+		app.redisKeyDetailPane()
+	}).Style(s.Grow(1))
 }
 
-func (app *workbench) redisInstanceOverview(c *ui.Context) {
+func (app *workbench) redisInstanceOverview() {
+	c := ui.Current()
 	id := app.openedConnectionID
 	live := app.liveConnections[id]
 	profile := live.profile
@@ -33,38 +38,38 @@ func (app *workbench) redisInstanceOverview(c *ui.Context) {
 		live = app.liveConnections[id]
 	}
 	theme := c.Theme()
-	ui.Column(c).Grow(1).FillWidth().MinHeight(0).AlignItems(ui.Center).Padding(16, 24).Children(func() {
-		ui.Column(c).Grow(1).MinHeight(0).Width(760).MaxWidthPercent(100).Gap(10).Children(func() {
-			ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Row(c).Grow(1).MinWidth(0).Gap(8).AlignItems(ui.Center).Children(func() {
+	ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0), s.Align(s.Center), s.Padding(16, 24)).Children(func() {
+		ui.Column().Style(s.Grow(1), s.MinHeight(0), s.Width(760), s.MaxWidth(s.Percent(100)), s.Gap(10)).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
+				ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Gap(8), s.Align(s.Center)).Children(func() {
 					name, address := profile.Name, profileEndpoint(profile)
 					if name == "" {
 						name = "Redis"
 					}
 					if icon, color, ok := databaseicons.Icon(string(connection.DriverRedis)); ok {
-						ui.Icon(c, icon).Size(24, 24).Shrink(0).TextColor(color)
+						ui.Icon(icon).Style(s.Width(24), s.Height(24), s.NoShrink(true), s.TextColor(color))
 					}
-					ui.Text(c, name).MinWidth(0).SingleLine().Ellipsis("…").FontSize(theme.FontSize + 6).Bold().Role(ui.RoleHeading).Level(1)
+					ui.Text(name).Style(s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"), s.FontSize(theme.FontSize+6), s.FontWeight(s.Bold)).Role(ui.RoleHeading).Level(1)
 					if address != "" {
-						ui.Text(c, address).MinWidth(0).SingleLine().Ellipsis("…").TextColor(theme.TextMuted).Tooltip(address)
+						ui.Text(address).Style(s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"), s.TextColor(s.Palette.TextMuted)).Tooltip(address)
 					}
 				})
-				ui.Text(c, app.localized("已连接")).TextColor(theme.Success)
-				if iconButton(c, app.localized("刷新 Redis 指标"), actionIcons["refresh"]).BorderWidth(0).
-					Disabled(live.redisInfoLoading).Clicked() {
+				ui.Text(app.localized("已连接")).Style(s.TextColor(s.Palette.Success))
+				iconButton(app.localized("刷新 Redis 指标"), actionIcons["refresh"]).Style(s.BorderWidth(0)).
+					Disabled(live.redisInfoLoading).OnClick(func() {
 					app.refreshRedisInstance()
-				}
+				})
 			})
 			if live.redisInfoLoading {
-				ui.Text(c, app.localized("正在读取 Redis 指标…")).TextColor(theme.TextMuted).Role(ui.RoleStatus)
+				ui.Text(app.localized("正在读取 Redis 指标…")).Style(s.TextColor(s.Palette.TextMuted)).Role(ui.RoleStatus)
 			}
 			if live.redisInfoError != "" {
-				ui.Text(c, app.localized("无法读取 Redis 指标，请检查 INFO 权限。")).TextColor(theme.Warning)
-				ui.Text(c, live.redisInfoError).TextColor(theme.TextMuted).Selectable()
+				ui.Text(app.localized("无法读取 Redis 指标，请检查 INFO 权限。")).Style(s.TextColor(s.Palette.Warning))
+				ui.Text(live.redisInfoError).Style(s.TextColor(s.Palette.TextMuted)).Selectable()
 			}
 			if len(live.redisInfo) > 0 {
-				app.redisInfoMetrics(c, live.redisInfo)
-				app.redisInfoDetails(c, id, live.redisInfo)
+				app.redisInfoMetrics(live.redisInfo)
+				app.redisInfoDetails(id, live.redisInfo)
 			}
 		})
 	})
@@ -122,33 +127,27 @@ func redisMetrics(sections []connection.RedisInfoSection) []redisMetric {
 	}
 }
 
-func (app *workbench) redisInfoMetrics(c *ui.Context, sections []connection.RedisInfoSection) {
+func (app *workbench) redisInfoMetrics(sections []connection.RedisInfoSection) {
+	c := ui.Current()
 	theme := c.Theme()
-	ui.Grid(c).Columns(3).GapX(8).GapY(8).FillWidth().Children(func() {
+	ui.Box().Style(s.Columns(s.Repeat(3, s.Fr(1))), s.GapX(8), s.GapY(8), s.Width(s.Fill)).Children(func() {
 		for _, metric := range redisMetrics(sections) {
 			label := app.localized(metric.label)
-			ui.Row(c).FillWidth().MinHeight(36).Padding(6, 10).Gap(8).AlignItems(ui.Center).
-				Background(theme.Surface).Border(1, theme.Border).Radius(theme.Radius).
+			ui.Row().Style(s.Width(s.Fill), s.MinHeight(36), s.Padding(6, 10), s.Gap(8), s.Align(s.Center), s.Background(s.Palette.
+				Surface), s.BorderWidth(1), s.BorderColor(s.Palette.
+				Border), s.Radius(theme.Radius)).
 				Role(ui.RoleGroup).Label(label).Tooltip(label).Children(func() {
-				ui.Icon(c, metric.icon).Size(16, 16).Shrink(0).TextColor(theme.TextMuted)
-				ui.Spacer(c)
-				ui.Text(c, metric.value).SingleLine().Shrink(0).Bold().Selectable()
+				ui.Icon(metric.icon).Style(s.Width(16), s.Height(16), s.NoShrink(true), s.TextColor(s.Palette.TextMuted))
+				ui.Spacer()
+				ui.Text(metric.value).Style(s.SingleLine(true), s.NoShrink(true), s.FontWeight(s.Bold)).Selectable()
 			})
 		}
 	})
 }
 
-func (app *workbench) redisInfoDetails(c *ui.Context, id string, sections []connection.RedisInfoSection) {
+func (app *workbench) redisInfoDetails(_ string, sections []connection.RedisInfoSection) {
+	c := ui.Current()
 	theme := c.Theme()
-	type detailState struct {
-		id, section, search string
-		list                ui.ListState
-	}
-	panel := ui.Column(c).Grow(1).FillWidth().MinHeight(0).Gap(8)
-	state := ui.Local(panel, "redisInfoDetail", func() detailState { return detailState{} })
-	if state.id != id {
-		*state = detailState{id: id}
-	}
 	sectionsWithFields := make([]connection.RedisInfoSection, 0, len(sections))
 	for _, section := range sections {
 		if len(section.Fields) > 0 {
@@ -158,61 +157,68 @@ func (app *workbench) redisInfoDetails(c *ui.Context, id string, sections []conn
 	if len(sectionsWithFields) == 0 {
 		return
 	}
-	selected := 0
-	for index, section := range sectionsWithFields {
-		if section.Name == state.section {
-			selected = index
+	initialSection := sectionsWithFields[0].Name
+	for _, section := range sectionsWithFields {
+		if strings.EqualFold(section.Name, "server") {
+			initialSection = section.Name
 			break
 		}
-		if strings.EqualFold(section.Name, "server") {
-			selected = index
-		}
 	}
+	sectionSig := ui.NewSignal(initialSection)
+	searchSig := ui.NewSignal("")
+	panel := ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0), s.Gap(8))
 	panel.Children(func() {
-		ui.Text(c, app.localized("Redis 指标详情")).Bold().Role(ui.RoleHeading).Level(2)
-		if ui.SearchField(c, &state.search).FillWidth().Label(app.localized("搜索 Redis 指标")).
-			Placeholder(app.localized("搜索 Redis 指标")).Changed() {
-			state.list.ScrollTo(0, ui.Start)
-		}
-		query := strings.ToLower(strings.TrimSpace(state.search))
+		ui.Text(app.localized("Redis 指标详情")).Style(s.FontWeight(s.Bold)).Role(ui.RoleHeading).Level(2)
+		ui.SearchField(searchSig).
+			Placeholder(app.localized("搜索 Redis 指标")).Style(s.Width(s.Fill)).Label(app.localized("搜索 Redis 指标"))
 		const groupHeight, groupGap, groupPadding = 30, 2, 3
 		detailHeight := float32(len(sectionsWithFields)*groupHeight + (len(sectionsWithFields)-1)*groupGap + 2*(groupPadding+1))
-		// Two short sections still leave room for a usable metric viewport.
-		ui.Row(c).Grow(1).MinHeight(0).MaxHeight(max(detailHeight, 112)).FillWidth().Gap(10).AlignItems(ui.Stretch).Children(func() {
-			ui.Scroll(c).Width(156).MinHeight(0).Shrink(0).Padding(groupPadding).
-				Border(1, theme.Border).Radius(theme.Radius).Clip().Children(func() {
-				ui.Column(c).FillWidth().Gap(groupGap).Children(func() {
-					for index, section := range sectionsWithFields {
-						name := app.redisInfoSectionName(section.Name)
-						active := query == "" && index == selected
-						button := ui.Button(c, "").FillWidth().Height(groupHeight).Padding(3, 8).BorderWidth(0).
-							Label(name).Selected(active)
-						button.Children(func() {
-							ui.Text(c, name).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
-							count := ui.Text(c, fmt.Sprint(len(section.Fields)))
-							if active {
-								count.TextColor(theme.AccentText)
-							} else {
-								count.TextColor(theme.TextMuted)
-							}
-						})
-						if button.Clicked() {
-							state.section, state.search = section.Name, ""
-							state.list.ScrollTo(0, ui.Start)
-							selected = index
-							query = ""
+		ui.Dynamic(func() {
+			query := strings.ToLower(strings.TrimSpace(searchSig.Get()))
+			currentSection := sectionSig.Get()
+			selected := 0
+			for index, section := range sectionsWithFields {
+				if section.Name == currentSection {
+					selected = index
+					break
+				}
+			}
+			ui.Row().Style(s.Grow(1), s.MinHeight(0), s.MaxHeight(max(detailHeight, 112)), s.Width(s.Fill), s.Gap(10), s.Align(s.Stretch)).Children(func() {
+				ui.ScrollView().Style(s.Width(156), s.MinHeight(0), s.NoShrink(true), s.Padding(groupPadding), s.BorderWidth(1), s.BorderColor(s.Palette.
+					Border), s.Radius(theme.Radius), s.Overflow(s.Clip)).Children(func() {
+					ui.Column().Style(s.Width(s.Fill), s.Gap(groupGap)).Children(func() {
+						for index, section := range sectionsWithFields {
+							secName := section.Name
+							name := app.redisInfoSectionName(secName)
+							active := query == "" && index == selected
+							button := ui.Button("").Style(s.Width(s.Fill), s.Height(groupHeight), s.Padding(3, 8), s.BorderWidth(0)).
+								Label(name).Selected(active)
+							button.Children(func() {
+								ui.Text(name).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"))
+								countColor := s.Palette.TextMuted
+								if active {
+									countColor = s.Palette.AccentText
+								}
+								ui.Text(fmt.Sprint(len(section.Fields))).Style(s.TextColor(countColor))
+							})
+							button.OnClick(func() {
+								sectionSig.Set(secName)
+								searchSig.Set("")
+							})
 						}
-					}
+					})
 				})
+				app.redisInfoTable(sectionsWithFields, selected, query)
 			})
-			app.redisInfoTable(c, sectionsWithFields, selected, query, &state.list)
 		})
 	})
 }
 
-func (app *workbench) redisInfoTable(c *ui.Context, sections []connection.RedisInfoSection, selected int, query string, list *ui.ListState) {
+func (app *workbench) redisInfoTable(sections []connection.RedisInfoSection, selected int, query string) {
+	c := ui.Current()
 	theme := c.Theme()
 	type metricRow struct {
+		index int
 		group string
 		field connection.RedisInfoField
 	}
@@ -225,35 +231,34 @@ func (app *workbench) redisInfoTable(c *ui.Context, sections []connection.RedisI
 		groupMatches := strings.Contains(strings.ToLower(section.Name), query) || strings.Contains(strings.ToLower(name), query)
 		for _, field := range section.Fields {
 			if groupMatches || strings.Contains(strings.ToLower(field.Name), query) || strings.Contains(strings.ToLower(field.Value), query) {
-				rows = append(rows, metricRow{name, field})
+				rows = append(rows, metricRow{index: len(rows), group: name, field: field})
 			}
 		}
 	}
-	ui.Column(c).Grow(1).MinWidth(0).MinHeight(0).Border(1, theme.Border).Radius(theme.Radius).Clip().Children(func() {
-		ui.Row(c).FillWidth().Height(30).Padding(0, 8).Gap(8).AlignItems(ui.Center).Background(theme.Surface).Children(func() {
+	ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(theme.Radius), s.Overflow(s.Clip)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Height(30), s.Padding(0, 8), s.Gap(8), s.Align(s.Center), s.Background(s.Palette.Surface)).Children(func() {
 			if query != "" {
-				ui.Text(c, app.localized("分组")).WidthPercent(22).MinWidth(0).TextColor(theme.TextMuted)
+				ui.Text(app.localized("分组")).Style(s.Width(s.Percent(22)), s.MinWidth(0), s.TextColor(s.Palette.TextMuted))
 			}
-			ui.Text(c, app.localized("指标")).WidthPercent(41).MinWidth(0).TextColor(theme.TextMuted)
-			ui.Text(c, app.localized("值")).Grow(1).MinWidth(0).TextColor(theme.TextMuted)
+			ui.Text(app.localized("指标")).Style(s.Width(s.Percent(41)), s.MinWidth(0), s.TextColor(s.Palette.TextMuted))
+			ui.Text(app.localized("值")).Style(s.Grow(1), s.MinWidth(0), s.TextColor(s.Palette.TextMuted))
 		})
 		if len(rows) == 0 {
-			ui.Text(c, app.localized("没有匹配的 Redis 指标")).Padding(12).TextColor(theme.TextMuted)
+			ui.Text(app.localized("没有匹配的 Redis 指标")).Style(s.Padding(12), s.TextColor(s.Palette.TextMuted))
 			return
 		}
-		ui.List(c, list, len(rows), func(i int) {
-			entry := rows[i]
-			row := ui.Row(c).FillWidth().Padding(5, 8).Gap(8).AlignItems(ui.Center)
-			if i%2 == 1 {
-				row.Background(theme.Surface.Mix(theme.Background, 0.5))
+		ui.List(rows, func(r metricRow) int { return r.index }, func(entry metricRow, _ ui.ListRow) {
+			row := ui.Row().Style(s.Width(s.Fill), s.Padding(5, 8), s.Gap(8), s.Align(s.Center))
+			if entry.index%2 == 1 {
+				row.Style(s.Background(theme.Surface.Mix(theme.Background, 0.5)))
 			}
 			row.Children(func() {
 				if query != "" {
-					ui.Text(c, entry.group).WidthPercent(22).MinWidth(0).SingleLine().Ellipsis("…").TextColor(theme.TextMuted)
+					ui.Text(entry.group).Style(s.Width(s.Percent(22)), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"), s.TextColor(s.Palette.TextMuted))
 				}
-				ui.Text(c, entry.field.Name).WidthPercent(41).MinWidth(0).SingleLine().Ellipsis("…").Tooltip(entry.field.Name)
-				ui.Text(c, entry.field.Value).Grow(1).MinWidth(0).Selectable()
+				ui.Text(entry.field.Name).Style(s.Width(s.Percent(41)), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…")).Tooltip(entry.field.Name)
+				ui.Text(entry.field.Value).Style(s.Grow(1), s.MinWidth(0)).Selectable()
 			})
-		}).Grow(1).MinHeight(0).FillWidth().Clip()
+		}).Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill), s.Overflow(s.Clip))
 	})
 }

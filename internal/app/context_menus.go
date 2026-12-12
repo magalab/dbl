@@ -18,43 +18,54 @@ import (
 
 func (app *workbench) connectionContextMenu(menu *ui.Menu, profile preferences.ConnectionProfile, connected bool) {
 	if connected {
-		if menu.Item("⏏  " + app.localized("关闭连接")).Disabled(app.busy || app.exporting || app.dialogOpen).Chosen() {
+		menu.Item("⏏  " + app.localized("关闭连接")).Disabled(app.busy || app.exporting || app.dialogOpen).OnClick(func() {
 			app.closeProfileConnection(profile)
-		}
-	} else if menu.Item("⏵  " + app.localized("打开连接")).Disabled(app.busy || app.exporting || app.dialogOpen).Chosen() {
-		app.openSavedProfile(profile)
+			app.refreshUI()
+		})
+	} else {
+		menu.Item("⏵  " + app.localized("打开连接")).Disabled(app.busy || app.exporting || app.dialogOpen).OnClick(func() {
+			app.openSavedProfile(profile)
+			app.refreshUI()
+		})
 	}
 	menu.Separator()
-	if menu.Item("＋  " + app.localized("新建查询")).Disabled(!app.canOpenProfileQuery(profile, connected)).Chosen() {
+	menu.Item("＋  " + app.localized("新建查询")).Disabled(!app.canOpenProfileQuery(profile, connected)).OnClick(func() {
+		defer app.refreshUI()
 		app.openProfileQuery(profile, "")
-	}
+	})
 	if connected && (profile.Driver == preferences.DriverMySQL || profile.Driver == preferences.DriverPostgreSQL) {
-		if menu.Item("＋  " + app.localized("新建数据库…")).Disabled(app.busy || app.exporting || app.dialogOpen || profile.ReadOnly).Chosen() {
+		menu.Item("＋  " + app.localized("新建数据库…")).Disabled(app.busy || app.exporting || app.dialogOpen || profile.ReadOnly).OnClick(func() {
+			defer app.refreshUI()
 			app.openSQLDatabaseCreator(app.profileLiveSessionID(profile), connection.Driver(profile.Driver))
-		}
+		})
 	}
 	menu.Separator()
-	if menu.Item("↻  " + app.localized("刷新")).Disabled(!connected || app.busy || app.exporting || app.dialogOpen).Chosen() {
+	menu.Item("↻  " + app.localized("刷新")).Disabled(!connected || app.busy || app.exporting || app.dialogOpen).OnClick(func() {
+		defer app.refreshUI()
 		app.refreshProfileConnection(profile)
-	}
-	if menu.Item("ⓘ  " + app.localized("实例信息")).Disabled(app.dialogOpen).Chosen() {
+	})
+	menu.Item("ⓘ  " + app.localized("实例信息")).Disabled(app.dialogOpen).OnClick(func() {
+		defer app.refreshUI()
 		app.showInstanceInfo(profile)
-	}
+	})
 	menu.Separator()
 	menu.Submenu("☷  "+app.localized("连接管理"), func(submenu *ui.Menu) {
-		if submenu.Item("✎  " + app.localized("编辑连接")).Disabled(app.busy || app.exporting || app.dialogOpen).Chosen() {
+		submenu.Item("✎  " + app.localized("编辑连接")).Disabled(app.busy || app.exporting || app.dialogOpen).OnClick(func() {
+			defer app.refreshUI()
 			app.loadConnectionProfile(profile)
 			app.showConnectionEditor = true
-		}
-		if submenu.Item("⎘  " + app.localized("复制连接")).Disabled(app.busy || app.exporting || app.dialogOpen).Chosen() {
+		})
+		submenu.Item("⎘  " + app.localized("复制连接")).Disabled(app.busy || app.exporting || app.dialogOpen).OnClick(func() {
+			defer app.refreshUI()
 			app.loadConnectionProfile(profile)
 			app.selectedProfileID = ""
 			app.profileName = profile.Name + " 副本"
 			app.showConnectionEditor = true
-		}
-		if submenu.Item("⌫  " + app.localized("删除连接…")).Disabled(app.busy || app.exporting || app.dialogOpen || app.preferences == nil).Chosen() {
+		})
+		submenu.Item("⌫  " + app.localized("删除连接…")).Disabled(app.busy || app.exporting || app.dialogOpen || app.preferences == nil).OnClick(func() {
+			defer app.refreshUI()
 			app.confirmDeleteConnectionProfile(profile)
-		}
+		})
 	})
 }
 
@@ -225,16 +236,19 @@ func (app *workbench) confirmDeleteConnectionProfile(profile preferences.Connect
 }
 
 func (app *workbench) databaseContextMenu(menu *ui.Menu, database string) {
-	if menu.Item("＋  " + app.localized("新建查询")).Disabled(app.busy || app.exporting || app.dialogOpen || app.queryWorkspaceRequested && app.workspaceCount() >= maxWorkspaces).Chosen() {
+	menu.Item("＋  " + app.localized("新建查询")).Disabled(app.busy || app.exporting || app.dialogOpen || app.queryWorkspaceRequested && app.workspaceCount() >= maxWorkspaces).OnClick(func() {
+		defer app.refreshUI()
 		app.openSQLQuery("")
-	}
+	})
 	menu.Separator()
-	if menu.Item("↻  " + app.localized("刷新")).Disabled(app.busy || app.exporting || app.dialogOpen).Chosen() {
+	menu.Item("↻  " + app.localized("刷新")).Disabled(app.busy || app.exporting || app.dialogOpen).OnClick(func() {
+		defer app.refreshUI()
 		app.refreshCurrentConnection()
-	}
-	if menu.Item("ⓘ  " + app.localized("数据库信息")).Chosen() {
+	})
+	menu.Item("ⓘ  " + app.localized("数据库信息")).OnClick(func() {
+		defer app.refreshUI()
 		app.status = fmt.Sprintf("%s · %s", app.openedLabel, database)
-	}
+	})
 	menu.Separator()
 	menu.Submenu("⇩  "+app.localized("导出数据库"), func(submenu *ui.Menu) {
 		addSQLDatabaseExportOptions(app, submenu, "")
@@ -243,9 +257,10 @@ func (app *workbench) databaseContextMenu(menu *ui.Menu, database string) {
 
 func (app *workbench) activeConnectionRootContextMenu(menu *ui.Menu) {
 	if app.openedDriver == connection.DriverMySQL || app.openedDriver == connection.DriverPostgreSQL {
-		if menu.Item("＋  " + app.localized("新建数据库…")).Disabled(app.busy || app.exporting || app.dialogOpen || app.openedReadOnly).Chosen() {
+		menu.Item("＋  " + app.localized("新建数据库…")).Disabled(app.busy || app.exporting || app.dialogOpen || app.openedReadOnly).OnClick(func() {
+			defer app.refreshUI()
 			app.openSQLDatabaseCreator(app.openedConnectionID, app.openedDriver)
-		}
+		})
 	}
 	if app.openedDriver == connection.DriverSQLite || app.openedDriver == connection.DriverMySQL || app.openedDriver == connection.DriverPostgreSQL {
 		menu.Submenu("⇩  "+app.localized("导出数据库"), func(submenu *ui.Menu) {
@@ -259,10 +274,12 @@ func (app *workbench) activeConnectionRootContextMenu(menu *ui.Menu) {
 		})
 	}
 	menu.Separator()
-	if menu.Item("＋  " + app.localized("新建查询")).Disabled(app.busy || app.exporting || app.dialogOpen || app.queryWorkspaceRequested && app.workspaceCount() >= maxWorkspaces).Chosen() {
+	menu.Item("＋  " + app.localized("新建查询")).Disabled(app.busy || app.exporting || app.dialogOpen || app.queryWorkspaceRequested && app.workspaceCount() >= maxWorkspaces).OnClick(func() {
+		defer app.refreshUI()
 		app.openSQLQuery("")
-	}
-	if menu.Item("↻  " + app.localized("刷新")).Disabled(app.busy || app.exporting || app.dialogOpen).Chosen() {
+	})
+	menu.Item("↻  " + app.localized("刷新")).Disabled(app.busy || app.exporting || app.dialogOpen).OnClick(func() {
+		defer app.refreshUI()
 		app.refreshCurrentConnection()
-	}
+	})
 }

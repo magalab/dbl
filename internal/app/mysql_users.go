@@ -104,7 +104,7 @@ func (app *workbench) refreshMySQLUsers(workspace *queryWorkspace) {
 				users = append(users, account)
 			}
 		}
-		app.window.Update(func() {
+		app.updateUI(func() {
 			if !workspace.mysqlUserManager {
 				return
 			}
@@ -179,7 +179,7 @@ func (app *workbench) loadMySQLUserGrants(workspace *queryWorkspace) {
 				grants = append(grants, sqlAdminValueText(row[0]))
 			}
 		}
-		app.window.Update(func() {
+		app.updateUI(func() {
 			if !workspace.mysqlUserManager {
 				return
 			}
@@ -298,7 +298,7 @@ func (app *workbench) runMySQLUserMutationAfter(workspace *queryWorkspace, state
 		go func() {
 			defer cancel()
 			_, err := executor.ExecStatement(ctx, statement)
-			app.window.Update(func() {
+			app.updateUI(func() {
 				app.busy = false
 				if app.store != store || app.openedConnectionID != workspace.queryConnectionID {
 					return

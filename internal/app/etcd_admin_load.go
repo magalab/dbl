@@ -18,7 +18,7 @@ func (app *workbench) loadEtcdDashboard(force bool) {
 		ctx, cancel := app.withTaskTimeout(25 * time.Second)
 		defer cancel()
 		dashboard, err := admin.Dashboard(ctx)
-		app.window.Update(func() {
+		app.updateUI(func() {
 			if app.openedConnectionID != connectionID || app.etcdAdmin != admin {
 				return
 			}
@@ -61,7 +61,7 @@ func (app *workbench) loadEtcdAuthOverview() {
 		ctx, cancel := app.withTaskTimeout(20 * time.Second)
 		defer cancel()
 		overview, err := admin.AuthOverview(ctx)
-		app.window.Update(func() {
+		app.updateUI(func() {
 			if app.openedConnectionID != connectionID || app.etcdAdmin != admin {
 				return
 			}
@@ -92,7 +92,7 @@ func (app *workbench) loadEtcdUserDetails(name string) {
 		ctx, cancel := app.withTaskTimeout(15 * time.Second)
 		defer cancel()
 		user, err := admin.UserDetails(ctx, name)
-		app.window.Update(func() {
+		app.updateUI(func() {
 			if app.openedConnectionID != connectionID || app.etcdAdmin != admin || app.etcdSelectedUser != name {
 				return
 			}
@@ -115,7 +115,7 @@ func (app *workbench) loadEtcdRoleDetails(name string) {
 		ctx, cancel := app.withTaskTimeout(15 * time.Second)
 		defer cancel()
 		role, err := admin.RoleDetails(ctx, name)
-		app.window.Update(func() {
+		app.updateUI(func() {
 			if app.openedConnectionID != connectionID || app.etcdAdmin != admin || app.etcdSelectedRole != name {
 				return
 			}

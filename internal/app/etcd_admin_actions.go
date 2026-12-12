@@ -91,7 +91,7 @@ func (app *workbench) confirmEtcdKeyCreation() {
 			} else {
 				_, err = creator.CreateKey(ctx, key, value, lease)
 			}
-			app.window.Update(func() {
+			app.updateUI(func() {
 				app.busy = false
 				if err != nil {
 					app.reportError("创建 etcd 键失败", err)
@@ -120,7 +120,7 @@ func (app *workbench) confirmEtcdAdminMutation(title, message, detail string, mu
 			ctx, cancel := app.withTaskTimeout(queryTimeout)
 			defer cancel()
 			err := mutate(ctx, admin)
-			app.window.Update(func() {
+			app.updateUI(func() {
 				app.busy = false
 				if err != nil {
 					app.reportError("etcd 管理操作失败", err)

@@ -61,9 +61,10 @@ func (connector Connector) Connect(ctx context.Context) (connection.Connection, 
 		password = secret
 	}
 	defer clear(password)
+	effectiveTimeout := connection.EffectiveConnectTimeout(ctx, 10*time.Second)
 	clientOptions := options.Client().ApplyURI("mongodb://" + net.JoinHostPort(host, strconv.Itoa(port)))
-	clientOptions.SetServerSelectionTimeout(10 * time.Second)
-	clientOptions.SetConnectTimeout(10 * time.Second)
+	clientOptions.SetServerSelectionTimeout(effectiveTimeout)
+	clientOptions.SetConnectTimeout(effectiveTimeout)
 	clientOptions.SetAppName("DBL")
 	if p.Username != "" || len(password) > 0 {
 		clientOptions.SetAuth(options.Credential{Username: p.Username, Password: string(password), AuthSource: p.AuthSource})
@@ -77,13 +78,18 @@ func (connector Connector) Connect(ctx context.Context) (connection.Connection, 
 		if err != nil {
 			return nil, err
 		}
+		if pair, hasPair, certErr := connection.LoadClientCertificate(connector.Vault, p.TLSCertRef, p.TLSKeyRef); certErr != nil {
+			return nil, certErr
+		} else if hasPair {
+			config.Certificates = []tls.Certificate{pair}
+		}
 		clientOptions.SetTLSConfig(config)
 	}
 	client, err := mongo.Connect(clientOptions)
 	if err != nil {
 		return nil, sanitizeError("configure MongoDB client", err)
 	}
-	pingCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	pingCtx, cancel := context.WithTimeout(ctx, effectiveTimeout)
 	defer cancel()
 	if err := client.Ping(pingCtx, readpref.Primary()); err != nil {
 		_ = client.Disconnect(context.Background())

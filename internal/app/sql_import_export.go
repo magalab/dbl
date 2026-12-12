@@ -51,7 +51,7 @@ func (app *workbench) exportSQLObject(object connection.Object, format objectExp
 			ButtonLabel: app.localized("导出"), DefaultPath: defaultPath,
 			Filters: []mygo.FileFilter{{Name: strings.ToUpper(filterName), Extensions: []string{filterName}}},
 		})
-		app.window.Update(func() {
+		app.updateUI(func() {
 			app.dialogOpen = false
 			if err != nil {
 				app.reportError("导出失败", err)
@@ -98,7 +98,7 @@ func (app *workbench) exportSQLInsertsToPath(store connection.SQL, driver connec
 		}
 		canceled := err != nil && (errors.Is(err, context.Canceled) || errors.Is(ctx.Err(), context.Canceled))
 		cancel()
-		app.window.Update(func() {
+		app.updateUI(func() {
 			app.cancelExport = nil
 			app.exporting = false
 			if canceled {
@@ -319,7 +319,7 @@ func (app *workbench) applySQLCSVImport(store connection.SQL, importer connectio
 		if err == nil {
 			err = importer.ImportTableRows(ctx, object, changes)
 		}
-		app.window.Update(func() {
+		app.updateUI(func() {
 			app.busy = false
 			if app.openedConnectionID != connectionID || app.store != store {
 				app.status = app.localized("连接已变化，导入结果未关联当前连接。")

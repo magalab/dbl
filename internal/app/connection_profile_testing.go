@@ -133,7 +133,7 @@ func (app *workbench) prepareConnectionProfileTest() (preferences.ConnectionProf
 		}
 		profile.CredentialRef = string(ref)
 	}
-	if profile.Driver == preferences.DriverEtcd {
+	if profile.Driver != preferences.DriverSQLite {
 		if path := strings.TrimSpace(app.profileTLSCertPath); path != "" {
 			ref, err := app.storeTemporaryTLSFile(path)
 			if err != nil {
@@ -198,7 +198,7 @@ func (app *workbench) runConnectionProfileTest(connector connection.Connector, t
 				err = closeErr
 			}
 		}
-		app.window.Update(func() {
+		app.updateUI(func() {
 			app.busy = false
 			if err != nil {
 				app.profileTestState = profileTestFailed

@@ -10,6 +10,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/magalab/dbl/internal/connection"
@@ -37,7 +38,7 @@ func (app *workbench) openMongo(profile preferences.ConnectionProfile) {
 	if oldCancel != nil {
 		oldCancel()
 	}
-	ctx, cancel := app.withTaskTimeout(25 * time.Second)
+	ctx, cancel := app.withTaskTimeout(app.connectTimeoutDuration())
 	app.mongoCancel = cancel
 	go func() {
 		if oldCursor != nil {
@@ -65,7 +66,7 @@ func (app *workbench) openMongo(profile preferences.ConnectionProfile) {
 		if err != nil && adapter != nil {
 			_ = adapter.Close()
 		}
-		app.window.Update(func() {
+		app.updateUI(func() {
 			app.busy = false
 			app.mongoCancel = nil
 			app.finishWelcomeConnectionAttempt(profile.ID, err)
@@ -116,7 +117,7 @@ func (app *workbench) selectMongoDatabase(database string) {
 	go func() {
 		defer cancel()
 		collections, err := docs.Collections(ctx, database)
-		app.window.Update(func() {
+		app.updateUI(func() {
 			app.busy = false
 			app.mongoCancel = nil
 			if app.documentStore != docs {
@@ -189,7 +190,7 @@ func (app *workbench) queryMongoDocuments(reset bool) {
 		} else {
 			page, err = docs.FindDocuments(ctx, db, coll, filter, projection, offset, 50)
 		}
-		app.window.Update(func() {
+		app.updateUI(func() {
 			app.busy = false
 			app.mongoCancel = nil
 			if app.documentStore != docs {
@@ -232,7 +233,7 @@ func (app *workbench) inspectMongoDocument(id string) {
 	go func() {
 		defer cancel()
 		document, err := docs.GetDocument(ctx, db, coll, id)
-		app.window.Update(func() {
+		app.updateUI(func() {
 			app.busy = false
 			app.mongoCancel = nil
 			if app.documentStore != docs {
@@ -274,12 +275,12 @@ func (app *workbench) newMongoDocument() {
 	app.mongoTreeExpanded = make(map[string]bool)
 }
 
-func (app *workbench) renderMongoJSONTree(c *ui.Context, source string) {
+func (app *workbench) renderMongoJSONTree(source string) {
 	decoder := json.NewDecoder(strings.NewReader(source))
 	decoder.UseNumber()
 	var root any
 	if err := decoder.Decode(&root); err != nil {
-		ui.Text(c, app.localized("JSON 树暂不可用：当前内容不是有效 JSON。 ")).TextColor(c.Theme().TextMuted)
+		ui.Text(app.localized("JSON 树暂不可用：当前内容不是有效 JSON。 ")).Style(s.TextColor(s.Palette.TextMuted))
 		return
 	}
 	if app.mongoTreeExpanded == nil {
@@ -287,21 +288,21 @@ func (app *workbench) renderMongoJSONTree(c *ui.Context, source string) {
 	}
 	app.mongoTreeExpanded["root"] = true
 	remaining := 500
-	ui.Column(c).Padding(8).Gap(3).Children(func() {
-		app.renderMongoJSONNode(c, "Document", "root", root, 0, &remaining)
+	ui.Column().Style(s.Padding(8), s.Gap(3)).Children(func() {
+		app.renderMongoJSONNode("Document", "root", root, 0, &remaining)
 		if remaining <= 0 {
-			ui.Text(c, app.localized("字段过多；树形预览最多显示 500 个节点。")).TextColor(c.Theme().TextMuted)
+			ui.Text(app.localized("字段过多；树形预览最多显示 500 个节点。")).Style(s.TextColor(s.Palette.TextMuted))
 		}
 	})
 }
 
-func (app *workbench) renderMongoJSONNode(c *ui.Context, label, path string, value any, depth int, remaining *int) {
+func (app *workbench) renderMongoJSONNode(label, path string, value any, depth int, remaining *int) {
 	if *remaining <= 0 {
 		return
 	}
 	(*remaining)--
 	if depth > 16 {
-		ui.Text(c, strings.Repeat("  ", depth)+label+": …"+fmt.Sprintf(app.localized("（嵌套超过 %d 层）"), 16)).TextColor(c.Theme().TextMuted)
+		ui.Text(strings.Repeat("  ", depth) + label + ": …" + fmt.Sprintf(app.localized("（嵌套超过 %d 层）"), 16)).Style(s.TextColor(s.Palette.TextMuted))
 		return
 	}
 	indent := strings.Repeat("  ", depth)
@@ -313,9 +314,10 @@ func (app *workbench) renderMongoJSONNode(c *ui.Context, label, path string, val
 			arrow = "▾"
 		}
 		buttonLabel := fmt.Sprintf("%s%s %s · %d fields", indent, arrow, label, len(node))
-		if ui.Button(c, buttonLabel).Clicked() {
+		ui.Button(buttonLabel).OnClick(func() {
+			defer app.refreshUI()
 			app.mongoTreeExpanded[path] = !expanded
-		}
+		})
 		if !expanded {
 			return
 		}
@@ -325,7 +327,7 @@ func (app *workbench) renderMongoJSONNode(c *ui.Context, label, path string, val
 		}
 		sort.Strings(keys)
 		for _, key := range keys {
-			app.renderMongoJSONNode(c, key, path+"/"+key, node[key], depth+1, remaining)
+			app.renderMongoJSONNode(key, path+"/"+key, node[key], depth+1, remaining)
 		}
 	case []any:
 		expanded := app.mongoTreeExpanded[path]
@@ -334,17 +336,18 @@ func (app *workbench) renderMongoJSONNode(c *ui.Context, label, path string, val
 			arrow = "▾"
 		}
 		buttonLabel := fmt.Sprintf("%s%s %s · %d items", indent, arrow, label, len(node))
-		if ui.Button(c, buttonLabel).Clicked() {
+		ui.Button(buttonLabel).OnClick(func() {
+			defer app.refreshUI()
 			app.mongoTreeExpanded[path] = !expanded
-		}
+		})
 		if !expanded {
 			return
 		}
 		for i, item := range node {
-			app.renderMongoJSONNode(c, fmt.Sprintf("[%d]", i), fmt.Sprintf("%s/%d", path, i), item, depth+1, remaining)
+			app.renderMongoJSONNode(fmt.Sprintf("[%d]", i), fmt.Sprintf("%s/%d", path, i), item, depth+1, remaining)
 		}
 	default:
-		ui.Text(c, indent+label+": "+mongoTreeScalarLabel(value)).Selectable()
+		ui.Text(indent + label + ": " + mongoTreeScalarLabel(value)).Selectable()
 	}
 }
 
@@ -392,7 +395,7 @@ func (app *workbench) commitMongoDocument() {
 				err = docs.ReplaceDocument(ctx, db, coll, id, body)
 			}
 			cancel()
-			app.window.Update(func() {
+			app.updateUI(func() {
 				app.busy = false
 				if app.openedConnectionID != connectionID {
 					return
@@ -482,6 +485,7 @@ func (app *workbench) readMongoOverview(id string, live liveConnection) {
 			if exists && current.connection == live.connection {
 				current.mongoOverview = info
 				app.liveConnections[id] = current
+				app.refreshUI()
 			}
 		})
 	}()

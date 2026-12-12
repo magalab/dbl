@@ -1,6 +1,7 @@
 package app
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/magalab/dbl/internal/databaseicons"
 )
@@ -9,7 +10,8 @@ func (workspace *queryWorkspace) showsTab() bool {
 	return !workspace.implicitQuery
 }
 
-func (app *workbench) workspaceTabs(c *ui.Context) {
+func (app *workbench) workspaceTabs() {
+	c := ui.Current()
 	activeID := uint64(0)
 	if !app.redisOverview && !app.sqliteOverview && app.activeWorkspace >= 0 && app.activeWorkspace < len(app.workspaces) && app.workspaces[app.activeWorkspace].showsTab() {
 		activeID = app.workspaces[app.activeWorkspace].id
@@ -18,10 +20,13 @@ func (app *workbench) workspaceTabs(c *ui.Context) {
 	if activeID != 0 {
 		app.workspaceTabsLastActiveID = activeID
 	}
-	ui.Row(c).FillWidth().Padding(6, 10).Gap(4).AlignItems(ui.Center).Label(app.localized("工作区")).Children(func() {
-		tabScroll := ui.ScrollHorizontal(c).Grow(1).MinWidth(0).Height(40).TrackScroll(&app.workspaceTabsScroll)
+	ui.Row().Style(s.Width(s.Fill), s.Padding(6, 10), s.Gap(4), s.Align(s.Center)).Label(app.localized("工作区")).Children(func() {
+		if app.workspaceTabsScroll == nil {
+			app.workspaceTabsScroll = ui.NewScrollState()
+		}
+		tabScroll := ui.ScrollView().Style(s.Direction(s.Horizontal), s.Overflow(s.ScrollX), s.Grow(1), s.MinWidth(0), s.Height(40)).TrackScroll(app.workspaceTabsScroll)
 		tabScroll.Children(func() {
-			ui.Row(c).Gap(4).Shrink(0).AlignItems(ui.Center).Children(func() {
+			ui.Row().Style(s.Gap(4), s.NoShrink(true), s.Align(s.Center)).Children(func() {
 				for index, workspace := range app.workspaces {
 					if !workspace.showsTab() {
 						continue
@@ -62,13 +67,13 @@ func (app *workbench) workspaceTabs(c *ui.Context) {
 					}
 					active := index == app.activeWorkspace && activeID != 0
 					theme := c.Theme()
-					background, foreground, border := theme.Surface, theme.Text, theme.Border
+					background, foreground, border := s.Palette.Surface, s.Palette.Text, s.Palette.Border
 					if active {
-						background, foreground, border = theme.Accent, theme.AccentText, theme.Accent
+						background, foreground, border = s.Palette.Accent, s.Palette.AccentText, s.Palette.Accent
 					}
-					tab := ui.Row(c).Gap(0).Padding(2).Background(background).Border(1, border).Radius(theme.Radius).Shrink(0)
+					tab := ui.Row().Style(s.Gap(0), s.Padding(2), s.Background(background), s.BorderWidth(1), s.BorderColor(border), s.Radius(theme.Radius), s.NoShrink(true))
 					tab.Children(func() {
-						tabButton := ui.Button(c, "").Label(title).Role(ui.RoleTab).TextColor(foreground).Background(ui.Color{}).BorderWidth(0).Padding(4, 7).MaxWidth(190).MinWidth(56).Shrink(1)
+						tabButton := ui.Button("").Label(title).Role(ui.RoleTab).Style(s.TextColor(foreground), s.Background(s.Transparent), s.BorderWidth(0), s.Padding(4, 7), s.MaxWidth(190), s.MinWidth(56), s.Shrink(1))
 						tabButton.Children(func() {
 							var icon *ui.SVG
 							iconColor := foreground
@@ -82,7 +87,7 @@ func (app *workbench) workspaceTabs(c *ui.Context) {
 								icon = treeItemIcons["table"]
 								if workspace.dataObject.Type == "view" {
 									icon = treeItemIcons["view"]
-									iconColor = ui.Hex("#a855f7")
+									iconColor = s.Hex("#a855f7")
 								} else {
 									iconColor = treeItemIconColors["table"]
 								}
@@ -94,33 +99,34 @@ func (app *workbench) workspaceTabs(c *ui.Context) {
 								iconColor = treeItemIconColors["query"]
 							}
 							if icon != nil {
-								ui.Icon(c, icon).Size(14, 14).Shrink(0).TextColor(iconColor)
+								ui.Icon(icon).Style(s.Width(14), s.Height(14), s.NoShrink(true), s.TextColor(iconColor))
 							}
-							ui.Text(c, title).SingleLine().Ellipsis("…").MaxWidth(142).MinWidth(28).Shrink(1)
+							ui.Text(title).Style(s.SingleLine(true), s.Ellipsis("…"), s.MaxWidth(142), s.MinWidth(28), s.Shrink(1))
 						})
 						tabButton.Disabled(app.busy || app.exporting || app.dialogOpen)
-						if tabButton.Clicked() {
+						tabButton.OnClick(func() {
 							app.activateWorkspace(index)
-						}
-						closeButton := ui.Button(c, "").Label(app.localized("关闭") + " " + title).Tooltip(app.localized("关闭") + " " + title)
-						closeButton.Children(func() { ui.Icon(c, actionIcons["close"]).Size(14, 14) })
-						closeButton.Size(24, 24).Padding(0).Shrink(0).Background(ui.Color{}).BorderWidth(0).TextColor(foreground)
+						})
+						closeButton := ui.Button("").Label(app.localized("关闭")+" "+title).Tooltip(app.localized("关闭")+" "+title).
+							Style(s.Width(24), s.Height(24), s.Padding(0), s.Shrink(0), s.Background(s.Transparent), s.BorderWidth(0), s.TextColor(foreground))
+						closeButton.Children(func() { ui.Icon(actionIcons["close"]).Style(s.Width(14), s.Height(14)) })
 						closeButton.Disabled(app.busy || app.exporting || app.dialogOpen)
-						if closeButton.Clicked() {
+						closeButton.OnClick(func() {
 							app.closeWorkspace(index)
-						}
+							app.refreshUI()
+						})
 					})
 					if active && revealActive {
-						tab.ScrollIntoView()
+						tab.ScrollIntoView(ui.ScrollIntoViewOptions{})
 					}
 				}
 			})
 		})
-		newButton := iconButton(c, app.localized("新建查询"), actionIcons["add"])
-		newButton.Shrink(0)
+		newButton := iconButton(app.localized("新建查询"), actionIcons["add"]).Style(s.Shrink(0))
 		newButton.Disabled(app.workspaceCount() >= maxWorkspaces || app.busy || app.exporting || app.dialogOpen || app.hasActiveConnection() && app.store == nil)
-		if newButton.Clicked() {
+		newButton.OnClick(func() {
 			app.addWorkspace()
-		}
+			app.refreshUI()
+		})
 	})
 }

@@ -169,7 +169,7 @@ func (app *workbench) persistSavedQueries(queries []preferences.SavedQuery, succ
 	targetWorkspaceID := app.savedQueryTargetWorkspaceID
 	go func() {
 		err := store.SetSavedQueries(queries, revision)
-		app.window.Update(func() {
+		app.updateUI(func() {
 			if app.preferences != store {
 				return
 			}
