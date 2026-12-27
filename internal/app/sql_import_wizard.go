@@ -648,17 +648,19 @@ func sqlImportDelimiter(choice, format, custom string, localized func(string) st
 }
 
 func (app *workbench) sqlImportWizardModal() {
-	c := ui.Current()
-	open := ui.NewSignal(false)
-	ui.Effect(func() {
+	open := ui.NewSignal(app.sqlImportWizard != nil && app.sqlImportWizard.Open)
+	ui.Watch(func() bool {
 		_ = app.uiRevision()
-		want := app.sqlImportWizard != nil && app.sqlImportWizard.Open
+		return app.sqlImportWizard != nil && app.sqlImportWizard.Open
+	}, func(want, _ bool) {
 		if open.Peek() != want {
 			open.Set(want)
 		}
 	})
-	ui.Effect(func() {
-		if !open.Get() && app.sqlImportWizard != nil && app.sqlImportWizard.Open {
+	ui.Watch(func() bool {
+		return open.Get()
+	}, func(isOpen, _ bool) {
+		if !isOpen && app.sqlImportWizard != nil && app.sqlImportWizard.Open {
 			if app.sqlImportWizard.Executing {
 				open.Set(true)
 			} else {
@@ -687,7 +689,7 @@ func (app *workbench) sqlImportWizardModal() {
 				if state.Object.Type == "table" {
 					targetLabel = qualifiedObjectName(state.Object)
 				}
-				ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Padding(8), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(c.Theme().Radius), s.Align(s.Center)).Children(func() {
+				ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Padding(8), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(currentTheme().Radius), s.Align(s.Center)).Children(func() {
 					ui.Text(app.localized("目标表")).Style(s.TextColor(s.Palette.TextMuted))
 					ui.Text(app.openedLabel+" / "+targetLabel).Style(s.FontWeight(s.Bold), s.SingleLine(true))
 					ui.Spacer()
@@ -695,7 +697,7 @@ func (app *workbench) sqlImportWizardModal() {
 						ui.Text(filepath.Base(state.Path)).Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 					}
 				})
-				ui.Row().Style(s.Width(s.Fill), s.Gap(4), s.Padding(8), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(c.Theme().Radius)).Children(func() {
+				ui.Row().Style(s.Width(s.Fill), s.Gap(4), s.Padding(8), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(currentTheme().Radius)).Children(func() {
 					for index, label := range []string{"来源", "选项", "映射", "确认", "执行"} {
 						step := index + 1
 						text := fmt.Sprintf("%d  %s", step, app.localized(label))
@@ -793,7 +795,6 @@ func (app *workbench) advanceSQLImportWizard(state *sqlImportWizardState) {
 }
 
 func (app *workbench) sqlImportWizardStep(state *sqlImportWizardState) {
-	c := ui.Current()
 	switch state.Step {
 	case 0:
 		ui.Text(app.localized("选择文件格式并指定要导入的文件。导入会先预览和映射，不会直接写入。 ")).Style(s.TextColor(s.Palette.TextMuted))
@@ -913,7 +914,7 @@ func (app *workbench) sqlImportWizardStep(state *sqlImportWizardState) {
 		}
 		ui.Textf(app.localized("文件：%s · %d 行 · %d 个映射字段"), filepath.Base(state.Path), len(plan.Changes), mappedCount).Style(s.FontWeight(s.Bold))
 		ui.Text(app.localized("确认后将在一个事务中写入目标表；如果执行失败，事务会回滚。")).Style(s.TextColor(s.Palette.TextMuted))
-		ui.Text(plan.Preview).Style(s.Padding(10), s.Width(s.Fill), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(c.Theme().Radius)).Selectable()
+		ui.Text(plan.Preview).Style(s.Padding(10), s.Width(s.Fill), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(currentTheme().Radius)).Selectable()
 	case 4:
 		switch {
 		case state.Executing:

@@ -191,11 +191,10 @@ func (app *workbench) dataInsertCell(workspace *queryWorkspace, tableColumn int)
 }
 
 func (app *workbench) dataChangesPanel(workspace *queryWorkspace) {
-	c := ui.Current()
 	if workspace == nil || len(workspace.dataChanges) == 0 {
 		return
 	}
-	ui.Column().Style(s.Width(s.Fill), s.Padding(8, 12), s.Gap(4), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(c.Theme().Radius)).Children(func() {
+	ui.Column().Style(s.Width(s.Fill), s.Padding(8, 12), s.Gap(4), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(currentTheme().Radius)).Children(func() {
 		ui.Text(app.localized("待提交的行修改")).Style(s.FontWeight(s.Bold))
 		visible := workspace.dataChanges
 		if len(visible) > 8 {

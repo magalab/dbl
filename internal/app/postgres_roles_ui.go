@@ -57,7 +57,6 @@ func (app *workbench) postgresRoleManagerWorkspace(workspace *queryWorkspace) {
 }
 
 func (app *workbench) postgresRoleListPane(workspace *queryWorkspace) {
-	c := ui.Current()
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0)).Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.Padding(8), s.Gap(6), s.Align(s.Center)).Children(func() {
 			search := app.textInput(&workspace.postgresRoleSearch).
@@ -67,7 +66,7 @@ func (app *workbench) postgresRoleListPane(workspace *queryWorkspace) {
 			ui.Textf(app.localized("%d 个角色"), len(workspace.postgresRoles)).Style(s.TextColor(s.Palette.TextMuted))
 		})
 		if workspace.postgresRoleCreateOpen {
-			ui.Column().Style(s.Width(s.Fill), s.Padding(8), s.Gap(6), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(c.Theme().Radius)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Padding(8), s.Gap(6), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(currentTheme().Radius)).Children(func() {
 				ui.Text(app.localized("新建 PostgreSQL 角色")).Style(s.FontWeight(s.Bold)).Role(ui.RoleHeading).Level(3)
 				name := app.textInput(&workspace.postgresRoleDraftName).Placeholder(app.localized("角色名称")).Style(s.Height(32)).Label(app.localized("角色名称"))
 				name.Disabled(app.busy || app.dialogOpen || app.openedReadOnly)
@@ -117,7 +116,7 @@ func (app *workbench) postgresRoleListPane(workspace *queryWorkspace) {
 							if role.CanLogin {
 								label = app.localized("可登录")
 							}
-							ui.Text(label).Style(s.Padding(4, 8), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(c.Theme().Radius), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+							ui.Text(label).Style(s.Padding(4, 8), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(currentTheme().Radius), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 						})
 					})
 					button.OnClick(func() {
@@ -135,7 +134,6 @@ func (app *workbench) postgresRoleListPane(workspace *queryWorkspace) {
 }
 
 func (app *workbench) postgresRoleDetailPane(workspace *queryWorkspace) {
-	c := ui.Current()
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0)).Children(func() {
 		role, ok := selectedPostgresRole(workspace)
 		if !ok {
@@ -151,7 +149,7 @@ func (app *workbench) postgresRoleDetailPane(workspace *queryWorkspace) {
 			if role.CanLogin {
 				loginLabel = app.localized("可登录")
 			}
-			ui.Text(loginLabel).Style(s.Padding(4, 8), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(c.Theme().Radius), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+			ui.Text(loginLabel).Style(s.Padding(4, 8), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(currentTheme().Radius), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 		})
 		ui.Row().Style(s.Width(s.Fill), s.Padding(8, 12), s.Gap(6)).Children(func() {
 			password := iconButton(app.localized("修改密码"), treeItemIcons["key"])
@@ -269,7 +267,7 @@ func (app *workbench) postgresRoleDetailPane(workspace *queryWorkspace) {
 					ui.Text(app.localized("当前数据库未发现有效授权或成员关系。")).Style(s.TextColor(s.Palette.TextMuted))
 				}
 				for _, detail := range workspace.postgresRoleDetails {
-					ui.Text(detail).Style(s.Width(s.Fill), s.Padding(10), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(c.Theme().Radius)).Selectable()
+					ui.Text(detail).Style(s.Width(s.Fill), s.Padding(10), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(currentTheme().Radius)).Selectable()
 				}
 			})
 		})
@@ -282,7 +280,6 @@ func (app *workbench) postgresRoleAttributeCheckbox(workspace *queryWorkspace, v
 }
 
 func (app *workbench) postgresRoleGrantPane(workspace *queryWorkspace) {
-	c := ui.Current()
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(250), s.Padding(12), s.Gap(8)).Children(func() {
 		ui.Text(app.localized("权限编辑")).Style(s.FontWeight(s.Bold)).Role(ui.RoleHeading).Level(3)
 		ui.Text(app.localized("选择数据库、Schema 或表权限；授权和撤权会生成可确认的 SQL。 ")).Style(s.TextColor(s.Palette.TextMuted))
@@ -370,7 +367,7 @@ func (app *workbench) postgresRoleGrantPane(workspace *queryWorkspace) {
 		if preview == "" {
 			preview = app.localized("选择一个角色和至少一项权限以生成 SQL。")
 		}
-		ui.Text(preview).Style(s.Width(s.Fill), s.MinHeight(84), s.Padding(10), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(c.Theme().Radius)).Selectable()
+		ui.Text(preview).Style(s.Width(s.Fill), s.MinHeight(84), s.Padding(10), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(currentTheme().Radius)).Selectable()
 		apply := iconPrimaryButton(app.localized("预览并应用"), actionIcons["check"])
 		apply.Disabled(app.busy || app.dialogOpen || app.openedReadOnly || preview == "" || selectedPostgresRoleIsEmpty(workspace))
 		apply.OnClick(func() {

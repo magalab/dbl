@@ -9,14 +9,13 @@ import (
 )
 
 func (app *workbench) etcdCreateKeyModal() {
-	c := ui.Current()
 	app.dialog(&app.etcdCreateKeyOpen, func() {
 		app.closeEtcdCreateKeyModal()
 	}, func(_ ui.Element) {
 		app.ensureEtcdNewValueEditor()
 		ui.Column().Style(s.Width(920), s.MaxWidth(s.Percent(92)), s.MaxHeight(s.Percent(92)), s.Padding(16), s.Gap(12), s.Background(s.Palette.
 			Surface), s.BorderWidth(1), s.BorderColor(s.Palette.
-			Border), s.Radius(c.Theme().Radius+4)).Children(func() {
+			Border), s.Radius(currentTheme().Radius+4)).Children(func() {
 			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 				ui.Text(app.localized("新建 etcd 键")).Style(s.FontWeight(s.Bold), s.Grow(1)).Role(ui.RoleHeading).Level(2)
 				close := iconButton(app.localized("关闭"), actionIcons["close"]).Style(s.Width(30), s.Height(30), s.Padding(4))
@@ -30,7 +29,7 @@ func (app *workbench) etcdCreateKeyModal() {
 					key := app.textInput(&app.etcdNewKey).Placeholder(app.localized("键名，例如 /services/api")).Style(s.Width(s.Fill)).Label(app.localized("Key"))
 					key.Disabled(app.busy || app.dialogOpen || app.openedReadOnly)
 
-					ui.Column().Style(s.Gap(8), s.Padding(10, 12), s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(c.Theme().Radius)).Children(func() {
+					ui.Column().Style(s.Gap(8), s.Padding(10, 12), s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(currentTheme().Radius)).Children(func() {
 						ui.Text(app.localized("有效期策略")).Style(s.FontWeight(s.Bold)).Role(ui.RoleHeading).Level(3)
 						ui.Row().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
 							app.etcdLeasePolicyCard("permanent", "长期有效", "不绑定租约，Key 不自动过期")

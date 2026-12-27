@@ -83,7 +83,7 @@ jobs:
               raise SystemExit(f'Missing update manifest for {target}')
           manifest = json.loads(path.read_text())
           version = json.loads(Path('mygo.json').read_text())['version']
-          if manifest.get('version') != version or not manifest.get('url') or not manifest.get('signature'):
+          if manifest.get('version') != version or not manifest.get('url') or not manifest.get('signature') or not manifest.get('signature2'):
               raise SystemExit(f'Invalid signed update manifest: {path}')
           PY
       - name: Verify macOS ad-hoc signature and arm64 binary

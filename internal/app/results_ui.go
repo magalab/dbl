@@ -24,7 +24,6 @@ type pinnedDataResultScroll struct {
 }
 
 func (app *workbench) resultTable() {
-	c := ui.Current()
 	ui.Column().Style(s.Grow(1), s.MinHeight(0)).Children(func() {
 		if !app.activeQuery.dataView {
 			ui.Row().Style(s.Width(s.Fill), s.Padding(6, 10), s.Gap(8), s.Align(s.Center)).Role(ui.RoleTabList).Label(app.localized("查询结果面板")).Children(func() {
@@ -96,7 +95,7 @@ func (app *workbench) resultTable() {
 		columns := make([]ui.TableColumn, 0, len(app.activeQuery.columns)+1)
 		columns = append(columns, ui.TableColumn{ID: "row-number", Title: "#", Width: 48, Fixed: true, RowHeader: true})
 		for i, column := range app.activeQuery.columns {
-			headerWidth := measureTextWidth(column.Name, s.Font(c.Theme().Font), s.FontSize(c.Theme().FontSize), s.FontWeight(600))
+			headerWidth := measureTextWidth(column.Name, s.Font(currentTheme().Font), s.FontSize(currentTheme().FontSize), s.FontWeight(600))
 			minWidth := max(float32(88), headerWidth+30) // Include cell padding and the sort indicator.
 			width := float32(160)
 			if app.activeQuery.dataView {
@@ -293,8 +292,7 @@ func (app *workbench) resultTable() {
 }
 
 func (app *workbench) resultRowNumberColumnWidth(pageStart, pageEnd int) float32 {
-	c := ui.Current()
-	theme := c.Theme()
+	theme := currentTheme()
 	headerWidth := measureTextWidth("#", s.Font(theme.Font), s.FontSize(theme.FontSize), s.FontWeight(600))
 	maxOrdinal := int64(1)
 	for row := pageStart; row < pageEnd; row++ {

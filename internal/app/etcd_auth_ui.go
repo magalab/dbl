@@ -68,7 +68,6 @@ func (app *workbench) etcdAuthWorkspace() {
 }
 
 func (app *workbench) etcdUserListPane() {
-	c := ui.Current()
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0)).Label(app.localized("etcd 用户列表")).Children(func() {
 		ui.Row().Style(s.Padding(8, 8), s.Gap(6), s.Align(s.Center)).Children(func() {
 			ui.Textf(app.localized("%d 个用户"), len(app.etcdAuthOverview.Users)).Style(s.TextColor(s.Palette.TextMuted), s.Grow(1))
@@ -84,7 +83,7 @@ func (app *workbench) etcdUserListPane() {
 			ui.Text(app.localized("读取用户失败：")+app.etcdAuthOverview.UsersError).Style(s.TextColor(s.Palette.Warning), s.Padding(8, 8))
 		}
 		if app.etcdCreateUserOpen {
-			ui.Column().Style(s.Width(s.Fill), s.Padding(8), s.Gap(5), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(c.Theme().Radius)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Padding(8), s.Gap(5), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(currentTheme().Radius)).Children(func() {
 				name := app.textInput(&app.etcdNewUsername).Placeholder(app.localized("用户名")).Style(s.Height(32)).Label(app.localized("用户名"))
 				name.Disabled(app.busy || app.dialogOpen || app.openedReadOnly)
 				password := app.textInput(&app.etcdNewPassword).Placeholder(app.localized("密码")).Password(true).Style(s.Height(32)).Label(app.localized("密码"))
@@ -246,7 +245,6 @@ func (app *workbench) etcdRoleListPane() {
 }
 
 func (app *workbench) etcdRoleDetailPane() {
-	c := ui.Current()
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(14), s.Gap(8)).Children(func() {
 		name := app.etcdSelectedRole
 		if name == "" {
@@ -305,7 +303,7 @@ func (app *workbench) etcdRoleDetailPane() {
 			})
 			return
 		}
-		ui.Column().Style(s.Width(s.Fill), s.Padding(10), s.Gap(6), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(c.Theme().Radius)).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Padding(10), s.Gap(6), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(currentTheme().Radius)).Children(func() {
 			scopeOptions := []string{app.localized("精确键"), app.localized("键前缀"), app.localized("所有键")}
 			scopeChoice := scopeOptions[0]
 			switch app.etcdPermissionScope {

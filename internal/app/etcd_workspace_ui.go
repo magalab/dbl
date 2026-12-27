@@ -69,9 +69,8 @@ func (app *workbench) etcdWorkspace() {
 }
 
 func (app *workbench) etcdConnectionOverview() {
-	c := ui.Current()
 	profile := app.liveConnections[app.openedConnectionID].profile
-	theme := c.Theme()
+	theme := currentTheme()
 	name := profile.Name
 	if name == "" {
 		name = "etcd"
@@ -169,9 +168,8 @@ func (app *workbench) etcdOverviewStats() {
 }
 
 func (app *workbench) etcdWorkspaceNavigation() {
-	c := ui.Current()
 	ui.Row().Style(s.Width(s.Fill), s.Padding(8, 12, 8, 12), s.Gap(8), s.Align(s.Center)).Children(func() {
-		ui.Row().Style(s.Gap(2), s.Padding(2), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(c.Theme().Radius)).Children(func() {
+		ui.Row().Style(s.Gap(2), s.Padding(2), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(currentTheme().Radius)).Children(func() {
 			app.etcdToolbarTab("keys", "Key", treeItemIcons["key"], "keys")
 			app.etcdToolbarTab("global-search", "全局搜索", actionIcons["search"], "global-search")
 		})

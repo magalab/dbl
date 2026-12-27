@@ -17,8 +17,8 @@ import (
 
 func (app *workbench) connectionWelcome() {
 	c := ui.Current()
-	theme := c.Theme()
-	width := c.Size().Get().Width
+	theme := currentTheme()
+	width := c.Size().Peek().Width
 	connected := len(app.liveConnections)
 	drivers := make(map[string]struct{})
 	for _, profile := range app.connectionProfiles {
@@ -134,11 +134,10 @@ func (app *workbench) connectionWelcome() {
 }
 
 func (app *workbench) welcomeConnectionFeedback() {
-	c := ui.Current()
 	if app.welcomeConnectionProfileID == "" {
 		return
 	}
-	theme := c.Theme()
+	theme := currentTheme()
 	if app.welcomeConnectionPending {
 		ui.Row().Style(s.Width(s.Fill), s.Padding(12), s.Gap(12), s.Align(s.Center), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Accent), s.Radius(theme.Radius)).Children(func() {
 			ui.Spinner().Style(s.Width(20), s.Height(20), s.TextColor(s.Palette.Accent)).Label(app.localized("正在连接数据库"))
@@ -181,8 +180,7 @@ func (app *workbench) welcomeConnectionFeedback() {
 }
 
 func (app *workbench) welcomeStat(label, value string, icon *ui.SVG) {
-	c := ui.Current()
-	theme := c.Theme()
+	theme := currentTheme()
 	ui.Column().Style(s.Grow(1), s.Padding(16, 18), s.Gap(10), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(theme.Radius)).Children(func() {
 		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 			if icon != nil {
@@ -271,8 +269,7 @@ func (app *workbench) welcomeHistory() []queryRecord {
 }
 
 func (app *workbench) welcomeHistoryPanel(history []queryRecord) {
-	c := ui.Current()
-	theme := c.Theme()
+	theme := currentTheme()
 	ui.Column().Style(s.Width(s.Fill), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(theme.Radius)).Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.Padding(12, 16), s.Gap(8), s.Align(s.Center)).Children(func() {
 			ui.Icon(actionIcons["history"]).Style(s.Width(18), s.Height(18))
@@ -356,8 +353,7 @@ func (app *workbench) openWelcomeHistorySQL(statement string) {
 }
 
 func (app *workbench) sqlConnectionOverview() {
-	c := ui.Current()
-	theme := c.Theme()
+	theme := currentTheme()
 	driver := string(app.openedDriver)
 	profile := app.openedSQLProfile
 	live := app.liveConnections[app.openedConnectionID]
@@ -484,8 +480,7 @@ func (app *workbench) sqlSchemaOverview() {
 }
 
 func (app *workbench) sqlNamespaceOverview(namespace string) {
-	c := ui.Current()
-	theme := c.Theme()
+	theme := currentTheme()
 	objects := make([]connection.Object, 0)
 	tables, views := 0, 0
 	for _, object := range app.objects {
@@ -561,11 +556,10 @@ func (app *workbench) sqlNamespaceOverview(namespace string) {
 }
 
 func (app *workbench) mongoConnectionOverview() {
-	c := ui.Current()
 	id := app.openedConnectionID
 	live := app.liveConnections[id]
 	app.readMongoOverview(id, live)
-	theme := c.Theme()
+	theme := currentTheme()
 	name := live.profile.Name
 	if name == "" {
 		name = "MongoDB"
@@ -623,8 +617,7 @@ func (app *workbench) mongoConnectionOverview() {
 }
 
 func (app *workbench) mongoDatabaseOverview() {
-	c := ui.Current()
-	theme := c.Theme()
+	theme := currentTheme()
 	name := app.mongoSelectedDB
 	ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 		ui.Column().Style(s.Width(s.Fill), s.Align(s.Center), s.Padding(24)).Children(func() {

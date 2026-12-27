@@ -67,7 +67,7 @@ func (app *workbench) settingsView() {
 	}
 	ui.Shortcut(0, ui.KeyEscape, closeSettings)
 	ui.Shortcut(ui.Cmd, ui.KeyW, closeSettings)
-	defaultFontSize := c.Theme().FontSize
+	defaultFontSize := currentTheme().FontSize
 	ui.Effect(func() {
 		_ = app.uiRevision()
 		app.applyInterfaceTheme()
@@ -75,7 +75,7 @@ func (app *workbench) settingsView() {
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 		app.dynamic(func() {
 			bar := c.TitleBar().Get()
-			ui.Row().Style(s.Width(s.Fill), s.Height(max(bar.Height, c.Theme().FontSize+18)), s.Padding(0, bar.Right+12, 0, bar.Left+12), s.Gap(8), s.Align(s.Center)).DragWindow().Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Height(max(bar.Height, currentTheme().FontSize+18)), s.Padding(0, bar.Right+12, 0, bar.Left+12), s.Gap(8), s.Align(s.Center)).DragWindow().Children(func() {
 				for _, tab := range [...]struct{ id, label, icon string }{
 					{"general", "常规", "settings"},
 					{"interface", "界面", "win-maximize"},

@@ -22,7 +22,7 @@ func (app *workbench) applyInterfaceTheme() {
 		return
 	}
 	current := ui.Untrack(func() ui.Theme {
-		return *c.Theme()
+		return *currentTheme()
 	})
 	theme := current
 	if app.interfaceSettings.FontFamily != "" {
@@ -64,12 +64,11 @@ func (app *workbench) interfaceSettingsUI(defaultFontSize float32) {
 }
 
 func (app *workbench) startupModeSetting() {
-	c := ui.Current()
 	modes := [...]string{"normal", "maximized", "fullscreen"}
 	labels := [...]string{"正常", "最大化", "全屏"}
 	icons := [...]string{"win-normal", "win-maximize", "win-fullscreen"}
 	selected := ui.NewSignal(max(0, slices.Index(modes[:], app.interfaceDraft.StartupMode)))
-	theme := c.Theme()
+	theme := currentTheme()
 	app.settingRow("窗口启动方式", func() {
 		control := ui.SegmentedBase(selected)
 		track := control.Group.Style(s.Padding(2), s.Gap(2), s.Align(s.Stretch),

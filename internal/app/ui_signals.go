@@ -199,14 +199,16 @@ func (app *workbench) dynamic(fn func()) {
 	})
 }
 
+func currentTheme() *ui.Theme {
+	return ui.Untrack(func() *ui.Theme { return ui.Current().Theme() })
+}
+
 func (app *workbench) sigString(ptr *string) *ui.Signal[string] {
 	app.ensureSignals()
 	sig, ok := app.signals.strings[ptr]
 	if !ok {
 		sig = ui.NewSignal(*ptr)
 		app.signals.strings[ptr] = sig
-	} else if sig.Peek() != *ptr {
-		sig.Set(*ptr)
 	}
 	return sig
 }
@@ -217,8 +219,6 @@ func (app *workbench) sigBool(ptr *bool) *ui.Signal[bool] {
 	if !ok {
 		sig = ui.NewSignal(*ptr)
 		app.signals.bools[ptr] = sig
-	} else if sig.Peek() != *ptr {
-		sig.Set(*ptr)
 	}
 	return sig
 }
@@ -229,8 +229,6 @@ func (app *workbench) sigFloat(ptr *float32) *ui.Signal[float32] {
 	if !ok {
 		sig = ui.NewSignal(*ptr)
 		app.signals.floats[ptr] = sig
-	} else if sig.Peek() != *ptr {
-		sig.Set(*ptr)
 	}
 	return sig
 }
@@ -241,8 +239,6 @@ func (app *workbench) sigInt(ptr *int) *ui.Signal[int] {
 	if !ok {
 		sig = ui.NewSignal(*ptr)
 		app.signals.ints[ptr] = sig
-	} else if sig.Peek() != *ptr {
-		sig.Set(*ptr)
 	}
 	return sig
 }
@@ -253,8 +249,6 @@ func (app *workbench) sigSort(ptr *ui.SortOrder) *ui.Signal[ui.SortOrder] {
 	if !ok {
 		sig = ui.NewSignal(*ptr)
 		app.signals.sorts[ptr] = sig
-	} else if sig.Peek() != *ptr {
-		sig.Set(*ptr)
 	}
 	return sig
 }

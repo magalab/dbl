@@ -243,7 +243,6 @@ func (app *workbench) schemaWorkspace(workspace *queryWorkspace) {
 }
 
 func (app *workbench) schemaFieldGrid(workspace *queryWorkspace) {
-	c := ui.Current()
 	driver := app.openedDriver
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12), s.Gap(8)).Children(func() {
 		help := "字段变更会先生成 SQL 预览；执行前还会显示目标连接和完整语句供确认。主键定义保留现状。 "
@@ -273,7 +272,7 @@ func (app *workbench) schemaFieldGrid(workspace *queryWorkspace) {
 					if column.Dropped {
 						background = s.Palette.SurfaceHover
 					}
-					ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Padding(4, 6), s.Align(s.Center), s.Background(background), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(c.Theme().Radius)).Children(func() {
+					ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Padding(4, 6), s.Align(s.Center), s.Background(background), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(currentTheme().Radius)).Children(func() {
 						name := app.textInput(&column.Name).Placeholder(app.localized("字段名")).Label(app.localized("字段名")).Style(s.Width(180))
 						name.Disabled(app.busy || app.dialogOpen || app.openedReadOnly || workspace.schemaConnectionID != app.openedConnectionID || column.Hidden || column.Dropped)
 						typeInput := app.textInput(&column.Type).Placeholder("TEXT").Label(app.localized("数据类型")).Style(s.Grow(1))

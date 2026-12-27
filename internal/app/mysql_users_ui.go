@@ -55,7 +55,6 @@ func (app *workbench) mysqlUserManagerWorkspace(workspace *queryWorkspace) {
 }
 
 func (app *workbench) mysqlUserListPane(workspace *queryWorkspace) {
-	c := ui.Current()
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0)).Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.Padding(8), s.Gap(6), s.Align(s.Center)).Children(func() {
 			search := app.textInput(&workspace.mysqlUserSearch).
@@ -65,7 +64,7 @@ func (app *workbench) mysqlUserListPane(workspace *queryWorkspace) {
 			ui.Textf(app.localized("%d 个用户"), len(workspace.mysqlUsers)).Style(s.TextColor(s.Palette.TextMuted))
 		})
 		if workspace.mysqlUserCreateOpen {
-			ui.Column().Style(s.Width(s.Fill), s.Padding(8), s.Gap(6), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(c.Theme().Radius)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Padding(8), s.Gap(6), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(currentTheme().Radius)).Children(func() {
 				ui.Text(app.localized("新建 MySQL 用户")).Style(s.FontWeight(s.Bold)).Role(ui.RoleHeading).Level(3)
 				name := app.textInput(&workspace.mysqlUserDraftName).Placeholder(app.localized("用户名")).Style(s.Height(32)).Label(app.localized("用户名"))
 				name.Disabled(app.busy || app.dialogOpen || app.openedReadOnly || !workspace.mysqlUserSQLModeKnown)
@@ -104,7 +103,7 @@ func (app *workbench) mysqlUserListPane(workspace *queryWorkspace) {
 							ui.Icon(treeItemIcons["users"]).Style(s.Width(18), s.Height(18), s.NoShrink(true), s.TextColor(treeItemIconColors["users"]))
 							ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
 								ui.Text(account.Name+"@"+account.Host).Style(s.SingleLine(true), s.Ellipsis("…"))
-								ui.Text(account.Plugin).Style(s.SingleLine(true), s.Ellipsis("…"), s.TextColor(s.Palette.TextMuted), s.FontSize(c.Theme().FontSize-1))
+								ui.Text(account.Plugin).Style(s.SingleLine(true), s.Ellipsis("…"), s.TextColor(s.Palette.TextMuted), s.FontSize(currentTheme().FontSize-1))
 							})
 							if account.Locked {
 								ui.Text(app.localized("已锁定")).Style(s.TextColor(s.Palette.Warning))
@@ -125,7 +124,6 @@ func (app *workbench) mysqlUserListPane(workspace *queryWorkspace) {
 }
 
 func (app *workbench) mysqlUserDetailPane(workspace *queryWorkspace) {
-	c := ui.Current()
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0)).Children(func() {
 		account, ok := selectedMySQLAccount(workspace)
 		if !ok {
@@ -137,7 +135,7 @@ func (app *workbench) mysqlUserDetailPane(workspace *queryWorkspace) {
 		ui.Row().Style(s.Width(s.Fill), s.Padding(10, 12), s.Gap(8), s.Align(s.Center)).Children(func() {
 			ui.Icon(treeItemIcons["users"]).Style(s.Width(20), s.Height(20), s.TextColor(treeItemIconColors["users"]))
 			ui.Text(account.Name+"@"+account.Host).Style(s.FontWeight(s.Bold), s.SingleLine(true), s.Ellipsis("…"), s.Grow(1), s.MinWidth(0))
-			ui.Text(account.Plugin).Style(s.Padding(4, 8), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(c.Theme().Radius), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+			ui.Text(account.Plugin).Style(s.Padding(4, 8), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(currentTheme().Radius), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 		})
 		ui.Row().Style(s.Width(s.Fill), s.Padding(8, 12), s.Gap(6)).Children(func() {
 			password := iconButton(app.localized("修改密码"), treeItemIcons["key"])
@@ -215,7 +213,7 @@ func (app *workbench) mysqlUserDetailPane(workspace *queryWorkspace) {
 		ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(10, 12)).Children(func() {
 			ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
 				for _, grant := range workspace.mysqlUserGrants {
-					ui.Text(grant).Style(s.Width(s.Fill), s.Padding(10), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(c.Theme().Radius)).Selectable()
+					ui.Text(grant).Style(s.Width(s.Fill), s.Padding(10), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(currentTheme().Radius)).Selectable()
 				}
 			})
 		})
@@ -223,7 +221,6 @@ func (app *workbench) mysqlUserDetailPane(workspace *queryWorkspace) {
 }
 
 func (app *workbench) mysqlUserGrantPane(workspace *queryWorkspace) {
-	c := ui.Current()
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(250), s.Padding(12), s.Gap(8)).Children(func() {
 		ui.Text(app.localized("权限编辑")).Style(s.FontWeight(s.Bold)).Role(ui.RoleHeading).Level(3)
 		ui.Text(app.localized("选择数据库和权限；授权会追加，不会回收该用户已有的权限。")).Style(s.TextColor(s.Palette.TextMuted))
@@ -303,12 +300,12 @@ func (app *workbench) mysqlUserGrantPane(workspace *queryWorkspace) {
 		})
 		grantOption := app.checkbox(&workspace.mysqlUserGrantOption, app.localized("允许继续授权 (WITH GRANT OPTION)"))
 		grantOption.Disabled(app.busy || app.dialogOpen || app.openedReadOnly)
-		ui.Text(app.localized("仅对授权语句生效，撤权时不生效。")).Style(s.TextColor(s.Palette.TextMuted), s.FontSize(c.Theme().FontSize-1))
+		ui.Text(app.localized("仅对授权语句生效，撤权时不生效。")).Style(s.TextColor(s.Palette.TextMuted), s.FontSize(currentTheme().FontSize-1))
 		preview := mysqlGrantPreview(workspace)
 		if preview == "" {
 			preview = app.localized("选择一个用户、数据库和至少一项权限以生成授权语句。")
 		}
-		ui.Text(preview).Style(s.Width(s.Fill), s.MinHeight(84), s.Padding(10), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(c.Theme().Radius)).Selectable()
+		ui.Text(preview).Style(s.Width(s.Fill), s.MinHeight(84), s.Padding(10), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(currentTheme().Radius)).Selectable()
 		apply := iconPrimaryButton(app.localized("预览并授权"), actionIcons["check"])
 		apply.Disabled(app.busy || app.dialogOpen || app.openedReadOnly || !workspace.mysqlUserSQLModeKnown || preview == "" || len(workspace.mysqlUserSelected) == 0 || !mysqlUserHasSelectedPrivileges(workspace))
 		apply.OnClick(func() {

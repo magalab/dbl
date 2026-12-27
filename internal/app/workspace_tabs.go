@@ -11,7 +11,6 @@ func (workspace *queryWorkspace) showsTab() bool {
 }
 
 func (app *workbench) workspaceTabs() {
-	c := ui.Current()
 	activeID := uint64(0)
 	if !app.redisOverview && !app.sqliteOverview && app.activeWorkspace >= 0 && app.activeWorkspace < len(app.workspaces) && app.workspaces[app.activeWorkspace].showsTab() {
 		activeID = app.workspaces[app.activeWorkspace].id
@@ -66,7 +65,7 @@ func (app *workbench) workspaceTabs() {
 						title += " *"
 					}
 					active := index == app.activeWorkspace && activeID != 0
-					theme := c.Theme()
+					theme := currentTheme()
 					background, foreground, border := s.Palette.Surface, s.Palette.Text, s.Palette.Border
 					if active {
 						background, foreground, border = s.Palette.Accent, s.Palette.AccentText, s.Palette.Accent

@@ -15,7 +15,6 @@ import (
 )
 
 func (app *workbench) connectionTree() {
-	c := ui.Current()
 	filter := strings.ToLower(strings.TrimSpace(app.connectionSearch))
 	profiles := app.connectionProfiles
 	activeProfileShown := false
@@ -39,7 +38,7 @@ func (app *workbench) connectionTree() {
 			app.connectionContextMenu(menu, profile, connected)
 		})
 		item = connectionTreeDecorations(item, string(profile.Driver), "", 0, profile.Favorite, connected)
-		theme := c.Theme()
+		theme := currentTheme()
 		if connected || app.treeConnectionErrors[profile.ID] != "" {
 			item.Style(s.PaddingEnd(theme.Space(8)))
 		}
@@ -53,8 +52,8 @@ func (app *workbench) connectionTree() {
 		})
 		if message := app.treeConnectionErrors[profile.ID]; message != "" {
 			item = item.Tooltip(profile.Name + " · " + message).DrawOver(func(p *ui.Painter, r ui.Rect) {
-				size := c.Theme().Space(4)
-				p.Icon(actionIcons["warning"], ui.Rect{X: r.X + r.W - c.Theme().Space(3) - size, Y: r.Y + (r.H-size)/2, W: size, H: size}, s.Palette.Warning)
+				size := currentTheme().Space(4)
+				p.Icon(actionIcons["warning"], ui.Rect{X: r.X + r.W - currentTheme().Space(3) - size, Y: r.Y + (r.H-size)/2, W: size, H: size}, s.Palette.Warning)
 			})
 		}
 		item.OnClick(func() {
@@ -563,8 +562,7 @@ func (app *workbench) activeConnectionTreeLabel() string {
 const treeIconPlaceholder = "\u2002\u2002\u2002\u2002"
 
 func connectionTreeDecorations(item ui.Element, driver, iconName string, depth int, favorite, active bool) ui.Element {
-	c := ui.Current()
-	theme := c.Theme()
+	theme := currentTheme()
 	icon, color, hasIcon := databaseicons.Icon(driver)
 	if iconName != "" {
 		icon, hasIcon = treeItemIcons[iconName]

@@ -29,7 +29,6 @@ func (app *workbench) redisWorkspace() {
 }
 
 func (app *workbench) redisInstanceOverview() {
-	c := ui.Current()
 	id := app.openedConnectionID
 	live := app.liveConnections[id]
 	profile := live.profile
@@ -37,7 +36,7 @@ func (app *workbench) redisInstanceOverview() {
 		app.refreshRedisInstance()
 		live = app.liveConnections[id]
 	}
-	theme := c.Theme()
+	theme := currentTheme()
 	ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0), s.Align(s.Center), s.Padding(16, 24)).Children(func() {
 		ui.Column().Style(s.Grow(1), s.MinHeight(0), s.Width(760), s.MaxWidth(s.Percent(100)), s.Gap(10)).Children(func() {
 			ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
@@ -128,8 +127,7 @@ func redisMetrics(sections []connection.RedisInfoSection) []redisMetric {
 }
 
 func (app *workbench) redisInfoMetrics(sections []connection.RedisInfoSection) {
-	c := ui.Current()
-	theme := c.Theme()
+	theme := currentTheme()
 	ui.Box().Style(s.Columns(s.Repeat(3, s.Fr(1))), s.GapX(8), s.GapY(8), s.Width(s.Fill)).Children(func() {
 		for _, metric := range redisMetrics(sections) {
 			label := app.localized(metric.label)
@@ -146,8 +144,7 @@ func (app *workbench) redisInfoMetrics(sections []connection.RedisInfoSection) {
 }
 
 func (app *workbench) redisInfoDetails(_ string, sections []connection.RedisInfoSection) {
-	c := ui.Current()
-	theme := c.Theme()
+	theme := currentTheme()
 	sectionsWithFields := make([]connection.RedisInfoSection, 0, len(sections))
 	for _, section := range sections {
 		if len(section.Fields) > 0 {
@@ -215,8 +212,7 @@ func (app *workbench) redisInfoDetails(_ string, sections []connection.RedisInfo
 }
 
 func (app *workbench) redisInfoTable(sections []connection.RedisInfoSection, selected int, query string) {
-	c := ui.Current()
-	theme := c.Theme()
+	theme := currentTheme()
 	type metricRow struct {
 		index int
 		group string

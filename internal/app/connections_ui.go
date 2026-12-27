@@ -419,22 +419,22 @@ func (app *workbench) changeConnectionProfileDriver(driver string) {
 }
 
 func (app *workbench) connectionProfileForm() {
-	c := ui.Current()
 	disabled := app.busy || app.exporting || app.dialogOpen
 	drivers := []string{preferences.DriverSQLite, preferences.DriverPostgreSQL, preferences.DriverMySQL, preferences.DriverRedis, preferences.DriverMongoDB, preferences.DriverEtcd}
-	selectedDriver := ui.NewSignal(0)
+	initialDriver := 0
 	for i, driver := range drivers {
 		if driver == app.profileDriver {
-			selectedDriver.Set(i)
+			initialDriver = i
 			break
 		}
 	}
+	selectedDriver := ui.NewSignal(initialDriver)
 	driverPicker := ui.SegmentedBase(selectedDriver)
-	driverPicker.Group.Style(s.Gap(4), s.Align(s.Center), s.Padding(2), s.Radius(c.Theme().Radius+2), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.AlignSelf(s.Start)).Label(app.localized("数据库类型")).Children(func() {
+	driverPicker.Group.Style(s.Gap(4), s.Align(s.Center), s.Padding(2), s.Radius(currentTheme().Radius+2), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.AlignSelf(s.Start)).Label(app.localized("数据库类型")).Children(func() {
 		for i, driver := range drivers {
 			driver := driver
 			label := welcomeDriverLabel(driver)
-			option := driverPicker.Segment().Style(s.Width(40), s.Height(40), s.Padding(6), s.Radius(c.Theme().Radius)).Label(label).Tooltip(label)
+			option := driverPicker.Segment().Style(s.Width(40), s.Height(40), s.Padding(6), s.Radius(currentTheme().Radius)).Label(label).Tooltip(label)
 			option.Disabled(disabled)
 			if i == selectedDriver.Peek() {
 				option.Style(s.Background(s.Palette.Accent))

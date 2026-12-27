@@ -45,7 +45,7 @@ func (app *workbench) view() {
 					if app.showAI {
 						ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Direction(ui.RightToLeft).Children(func() {
 							app.splitHorizontal(&app.aiPanelWidth, func() {
-								ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(320), s.Padding(12), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(c.Theme().Radius)).Direction(ui.LeftToRight).Children(func() {
+								ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(320), s.Padding(12), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(currentTheme().Radius)).Direction(ui.LeftToRight).Children(func() {
 									app.aiWorkspace()
 								})
 							}, func() {
@@ -96,7 +96,7 @@ func (app *workbench) view() {
 			if !app.showConnectionEditor {
 				return
 			}
-			theme := c.Theme()
+			theme := currentTheme()
 			sz := c.Size().Get()
 			width, height := sz.Width, sz.Height
 			backdrop.Style(s.Background(s.RGBA(0, 0, 0, 0.4)))
@@ -307,15 +307,13 @@ var actionIcons = map[string]*ui.SVG{
 }
 
 func iconButton(label string, icon *ui.SVG) ui.Element {
-	c := ui.Current()
-	button := ui.Button("").Label(label).Tooltip(label).Style(s.Padding(c.Theme().Space(1.5)))
+	button := ui.Button("").Label(label).Tooltip(label).Style(s.Padding(currentTheme().Space(1.5)))
 	button.Children(func() { ui.Icon(icon).Style(s.Width(16), s.Height(16)) })
 	return button
 }
 
 func iconPrimaryButton(label string, icon *ui.SVG) ui.Element {
-	c := ui.Current()
-	button := ui.PrimaryButton("").Label(label).Tooltip(label).Style(s.Padding(c.Theme().Space(1.5)))
+	button := ui.PrimaryButton("").Label(label).Tooltip(label).Style(s.Padding(currentTheme().Space(1.5)))
 	button.Children(func() { ui.Icon(icon).Style(s.Width(16), s.Height(16)) })
 	return button
 }

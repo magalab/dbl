@@ -104,17 +104,15 @@ func (app *workbench) etcdDashboardSummary() {
 }
 
 func (app *workbench) etcdDashboardStat(label, value string) {
-	c := ui.Current()
-	ui.Column().Style(s.Grow(1), s.MinWidth(130), s.Padding(10), s.Gap(5), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(c.Theme().Radius)).Children(func() {
+	ui.Column().Style(s.Grow(1), s.MinWidth(130), s.Padding(10), s.Gap(5), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(currentTheme().Radius)).Children(func() {
 		ui.Text(label).Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 		ui.Text(value).Style(s.FontWeight(s.Bold), s.SingleLine(true)).Tooltip(value)
 	})
 }
 
 func (app *workbench) etcdDashboardMembers() {
-	c := ui.Current()
 	dashboard := app.etcdDashboard
-	ui.Column().Style(s.Width(s.Fill), s.Padding(10), s.Gap(7), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(c.Theme().Radius)).Children(func() {
+	ui.Column().Style(s.Width(s.Fill), s.Padding(10), s.Gap(7), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(currentTheme().Radius)).Children(func() {
 		ui.Text(app.localized("端点 / 成员")).Style(s.FontWeight(s.Bold)).Role(ui.RoleHeading).Level(3)
 		if len(dashboard.Members) == 0 {
 			if dashboard.MemberListErr == "" {
@@ -132,7 +130,7 @@ func (app *workbench) etcdDashboardMembers() {
 			if member.Reachable {
 				status = app.localized("可访问")
 			}
-			ui.Column().Style(s.Width(s.Fill), s.Padding(8), s.Gap(5), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(c.Theme().Radius)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Padding(8), s.Gap(5), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(currentTheme().Radius)).Children(func() {
 				ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
 					ui.Textf("%s · ID %d", name, member.ID).Style(s.FontWeight(s.Bold), s.Grow(1), s.SingleLine(true)).Tooltip(name)
 					ui.Text(status).Style(s.TextColor(s.Palette.TextMuted))
@@ -168,9 +166,8 @@ func (app *workbench) etcdDashboardMembers() {
 }
 
 func (app *workbench) etcdDashboardAlarms() {
-	c := ui.Current()
 	dashboard := app.etcdDashboard
-	ui.Column().Style(s.Width(s.Fill), s.Padding(10), s.Gap(6), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(c.Theme().Radius)).Children(func() {
+	ui.Column().Style(s.Width(s.Fill), s.Padding(10), s.Gap(6), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(currentTheme().Radius)).Children(func() {
 		ui.Text(app.localized("集群告警")).Style(s.FontWeight(s.Bold)).Role(ui.RoleHeading).Level(3)
 		if dashboard.AlarmListErr != "" {
 			ui.Text(app.localized("读取告警失败：") + dashboard.AlarmListErr).Style(s.TextColor(s.Palette.Warning))
@@ -199,9 +196,8 @@ func (app *workbench) etcdDashboardAlarms() {
 }
 
 func (app *workbench) etcdDashboardMetrics() {
-	c := ui.Current()
 	metrics := app.etcdDashboard.Metrics
-	ui.Column().Style(s.Width(s.Fill), s.Padding(10), s.Gap(8), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(c.Theme().Radius)).Children(func() {
+	ui.Column().Style(s.Width(s.Fill), s.Padding(10), s.Gap(8), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(currentTheme().Radius)).Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center)).Children(func() {
 			ui.Text(app.localized("Prometheus 运行指标")).Style(s.FontWeight(s.Bold), s.Grow(1)).Role(ui.RoleHeading).Level(3)
 			if metrics.Endpoint != "" {

@@ -36,8 +36,7 @@ func (app *workbench) etcdLeasesWorkspace() {
 }
 
 func (app *workbench) etcdLeaseListPane() {
-	c := ui.Current()
-	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.Padding(10), s.Gap(8), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(c.Theme().Radius)).Label(app.localized("etcd 租约列表")).Children(func() {
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.Padding(10), s.Gap(8), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(currentTheme().Radius)).Label(app.localized("etcd 租约列表")).Children(func() {
 		ui.Textf(app.localized("%d 个租约"), len(app.etcdLeases)).Style(s.FontWeight(s.Bold))
 		if app.etcdLeasesLoading && !app.etcdLeasesLoaded {
 			ui.Text(app.localized("正在读取 etcd 租约…")).Style(s.TextColor(s.Palette.TextMuted), s.Padding(8))
@@ -48,7 +47,7 @@ func (app *workbench) etcdLeaseListPane() {
 			return
 		}
 		if len(app.etcdLeases) == 0 {
-			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(100), s.Justify(s.Center), s.Align(s.Center), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(c.Theme().Radius)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(100), s.Justify(s.Center), s.Align(s.Center), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(currentTheme().Radius)).Children(func() {
 				ui.Text(app.localized("当前会话没有已知 Lease")).Style(s.TextColor(s.Palette.TextMuted))
 			})
 			return
@@ -79,8 +78,7 @@ func (app *workbench) etcdLeaseListPane() {
 }
 
 func (app *workbench) etcdLeaseDetailPane() {
-	c := ui.Current()
-	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.Padding(14), s.Gap(12), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(c.Theme().Radius)).Children(func() {
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.Padding(14), s.Gap(12), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(currentTheme().Radius)).Children(func() {
 		if app.etcdLeaseDetailsLoading {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Justify(s.Center), s.Align(s.Center)).Children(func() {
 				ui.Text(app.localized("正在读取租约详情…")).Style(s.TextColor(s.Palette.TextMuted))
@@ -119,7 +117,7 @@ func (app *workbench) etcdLeaseDetailPane() {
 			ui.ScrollView().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0)).Children(func() {
 				ui.Column().Style(s.Width(s.Fill), s.Gap(3)).Children(func() {
 					for _, key := range info.Keys {
-						ui.Text(key).Selectable().Style(s.Padding(5, 8), s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(c.Theme().Radius))
+						ui.Text(key).Selectable().Style(s.Padding(5, 8), s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(currentTheme().Radius))
 					}
 				})
 			})
@@ -131,8 +129,7 @@ func (app *workbench) etcdLeaseDetailPane() {
 }
 
 func (app *workbench) etcdLeaseStat(label, value string) {
-	c := ui.Current()
-	ui.Column().Style(s.Grow(1), s.MinWidth(100), s.Padding(10), s.Gap(5), s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(c.Theme().Radius)).Children(func() {
+	ui.Column().Style(s.Grow(1), s.MinWidth(100), s.Padding(10), s.Gap(5), s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(currentTheme().Radius)).Children(func() {
 		ui.Text(label).Style(s.TextColor(s.Palette.TextMuted))
 		ui.Text(value).Style(s.FontWeight(s.Bold))
 	})
@@ -146,14 +143,13 @@ func (app *workbench) etcdLeaseTTLText(ttl int64) string {
 }
 
 func (app *workbench) etcdGrantLeaseModal() {
-	c := ui.Current()
 	app.dialog(&app.etcdGrantLeaseOpen, func() {
 		app.closeEtcdGrantLeaseModal()
 	}, func(_ ui.Element) {
 		if app.etcdGrantLeaseTTL == "" {
 			app.etcdGrantLeaseTTL = "60"
 		}
-		ui.Column().Style(s.Width(520), s.MaxWidth(s.Percent(92)), s.Padding(16), s.Gap(12), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(c.Theme().Radius+4)).Children(func() {
+		ui.Column().Style(s.Width(520), s.MaxWidth(s.Percent(92)), s.Padding(16), s.Gap(12), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(currentTheme().Radius+4)).Children(func() {
 			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 				ui.Text(app.localized("授予 etcd 租约")).Style(s.FontWeight(s.Bold), s.Grow(1)).Role(ui.RoleHeading).Level(2)
 				close := iconButton(app.localized("关闭"), actionIcons["close"]).Style(s.Width(30), s.Height(30), s.Padding(4))
